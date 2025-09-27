@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Aayu",
+    "slug": "aayu",
+    "version": "4.2.3",
+    "orientation": "portrait",
+    "scheme": "Aayu",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sai.swarnaayu",
+      "buildNumber": "22"
+    },
+    "android": {
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/image.png",
+        "backgroundColor": "#000000"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "owner": "balaji_naga",
+    "extra": {
+      "eas": {
+          "projectId": "513a3289-f887-4b5b-9e47-0229bf0db411"
+      }
+    }
+  }
+}
+
+
+
