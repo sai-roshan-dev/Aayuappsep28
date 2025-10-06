@@ -168,7 +168,7 @@ export default function OtpScreen() {
   };
 
   const dynamicStyles = StyleSheet.create({
-    titleText: { ...fontSizes.largeTitle, fontWeight: '700', color: '#6c63ff', marginBottom: 16, textAlign: 'center' },
+    titleText: { ...fontSizes.largeTitle, fontWeight: '700', color: '#6c63ff', marginBottom: 16, textAlign: 'center' ,lineHeight: Math.round(fontSizes.largeTitle.fontSize * 1.3)},
     subtitleText: { ...fontSizes.body, color: '#333333', textAlign: 'center', marginBottom: 40 },
     otpInput: { 
       width: 60, 
@@ -280,6 +280,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
     width: '100%',
+    height: 60,
   },
   verifyButtonDisabled: {
     backgroundColor: '#cccccc',

@@ -102,7 +102,7 @@ export default function LanguageOnboarding() {
       </View>
       <TouchableOpacity
         style={[styles.button, !language && styles.buttonDisabled]}
-        onPress={() => router.replace('/on-boarding' as any)}
+        onPress={() => router.replace('/onboarding-container' as any)}
         disabled={!language}
       >
         <Text style={dynamicStyles.buttonText}>{t('proceed')}</Text>
@@ -113,12 +113,13 @@ export default function LanguageOnboarding() {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
+  flex: 1,
+  backgroundColor: '#fff',
+  justifyContent: 'flex-start',  // Change from 'center' to 'flex-start'
+  alignItems: 'center',
+  paddingHorizontal: 24,
+  paddingTop: 120,  // Add top padding to position content below back button
+},
   backButton: {
     position: 'absolute',
     top: 24,
@@ -130,11 +131,13 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 48,
     marginLeft: 30,
+    marginTop: 40,
   },
   radioOption: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 28,
+    
   },
   radioCircle: {
     height: 28,
@@ -148,14 +151,15 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
   radioCircleSelected: {
-    borderColor: '#564CF3',
-  },
+  borderColor: '#564CF3',
+  backgroundColor: '#564CF3',  // Add this line - fills the circle with purple
+},
   radioDot: {
-    height: 14,
-    width: 14,
-    borderRadius: 7,
-    backgroundColor: '#564CF3',
-  },
+  height: 10,
+  width: 10,
+  borderRadius: 7,
+  backgroundColor: '#fff',  // Change from '#564CF3' to '#fff' - makes dot white
+},
   button: {
     position: 'absolute',
     bottom: 48,

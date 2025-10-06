@@ -10,7 +10,7 @@ import VoiceActions from './VoiceActions';
 import { getSignedUrl } from '@/utils/api';
 // import { sendBotMessage } from '@/utils/sendBotMessage';
 import * as SecureStore from 'expo-secure-store';
-// 👇 1. ADD: Import TextSizeType for type safety
+// 👇 1. ADD: Import TextSizeType for type safe
 import { useTextSize } from '@/context/TextSettingsContext';
 import { TextSizeType } from '@/context/TextSettingsContext';
 const { XI_AGENT_ID, XI_API_KEY } = Constants.expoConfig?.extra || {};

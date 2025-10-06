@@ -44,7 +44,7 @@ export default function FontSizeOnboarding() {
     };
     const multiplier = multipliers[textSize];
     const baseSizes = {
-      largeTitle: 28,
+      largeTitle: 24,
       subtitle: 18,
     };
     return {
@@ -104,29 +104,32 @@ export default function FontSizeOnboarding() {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
+  flex: 1,
+  backgroundColor: '#fff',
+  justifyContent: 'flex-start',  // Change from 'center' to 'flex-start'
+  alignItems: 'center',
+  paddingHorizontal: 24,
+  paddingTop: 120,  // Add top padding to position content below back button
+},
   backButton: {
     position: 'absolute',
     top: 24,
     left: 24,
     zIndex: 10,
   },
-  question: {
-    fontWeight: '600',
-    color: '#111',
-    textAlign: 'center',
-    marginBottom: 48,
-  },
+  
+question: {
+  fontWeight: '600',
+  color: '#111',
+  textAlign: 'center',
+  marginBottom: 48,
+},
   radioGroup: {
     width: width * 0.7,
     alignSelf: 'center',
     marginBottom: 48,
     marginLeft: 30,
+    marginTop: 40,
   },
   radioOption: {
     flexDirection: 'row',
@@ -145,14 +148,15 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
   radioCircleSelected: {
-    borderColor: '#564CF3',
-  },
+  borderColor: '#564CF3',
+  backgroundColor: '#564CF3',  // Add this line - fills the circle with purple
+},
   radioDot: {
-    height: 14,
-    width: 14,
-    borderRadius: 7,
-    backgroundColor: '#564CF3',
-  },
+  height: 10,
+  width: 10,
+  borderRadius: 7,
+  backgroundColor: '#fff',  // Change from '#564CF3' to '#fff' - makes dot white
+},
   radioLabel: {
     color: '#222',
     fontWeight: '400',

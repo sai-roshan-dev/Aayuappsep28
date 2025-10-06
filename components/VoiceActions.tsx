@@ -137,17 +137,11 @@ export default function VoiceActions({
     settingsIcon: {
       right: dynamicSizes.sideSpacing,
     },
-    // Fixed outer ring positioning - using transform instead of margins
+    // FIXED: Simplified outer ring positioning - no complex transforms
     outerWaveRing: {
       position: 'absolute',
-      left: '50%',
-      top: '50%',
       width: dynamicSizes.outerRingSize,
       height: dynamicSizes.outerRingSize,
-      transform: [
-        { translateX: -dynamicSizes.outerRingSize / 2 },
-        { translateY: -dynamicSizes.outerRingSize / 2 }
-      ],
       borderRadius: dynamicSizes.outerRingSize / 2,
       backgroundColor: '#4F46E51A',
       aspectRatio: 1,
@@ -241,18 +235,17 @@ export default function VoiceActions({
           />
         </TouchableOpacity>
 
-        {/* Mic Structure */}
-        {/* Outer Ring with Wave Animation */}
-        <AnimatedRing
-          animation={isMicOff ? 'pulse' : undefined}
-          iterationCount="infinite"
-          duration={1600}
-          easing="ease-out"
-          style={dynamicStyles.outerWaveRing}
-        />
-
-        {/* Static Ring */}
+        {/* Mic Structure - FIXED: Proper nesting */}
         <View style={dynamicStyles.staticRing}>
+          {/* Outer Ring with Wave Animation - now positioned relative to staticRing */}
+          <AnimatedRing
+            animation={isMicOff ? 'pulse' : undefined}
+            iterationCount="infinite"
+            duration={1600}
+            easing="ease-out"
+            style={dynamicStyles.outerWaveRing}
+          />
+          
           {/* Blue Circle */}
           <View style={dynamicStyles.blueCircle}>
             {/* Mic Icon */}

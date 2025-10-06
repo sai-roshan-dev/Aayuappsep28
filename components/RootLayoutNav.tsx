@@ -18,11 +18,10 @@ export default function RootLayoutNav() {
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
-
   const router = useRouter();
   console.log('index platform log', Platform.OS);
 
-   const { isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
 
   useEffect(() => {
     const prepare = async () => {
@@ -53,6 +52,7 @@ export default function RootLayoutNav() {
           <Stack.Screen name="on-boarding" options={{ headerShown: false }} />
           <Stack.Screen name="on-boarding-2" options={{ headerShown: false }} />
           <Stack.Screen name="on-boarding-3" options={{ headerShown: false }} />
+          <Stack.Screen name="onboarding-container" options={{ headerShown: false }} />
           <Stack.Screen name="account-created" options={{ headerShown: false }} />
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
           <Stack.Screen name="(app)" options={{ headerShown: false }} />

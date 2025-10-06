@@ -1,8 +1,9 @@
-import React, { useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Dimensions, Animated } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Animatable from 'react-native-animatable';
 import { TextSizeType } from '@/context/TextSettingsContext';
+import MicGradientIcon from './ui/MicIcon';
 
 // TypeScript type definitions
 type Status = 'idle' | 'listening' | 'mic-off' | 'connecting' | 'speaking';
@@ -15,223 +16,44 @@ interface Props {
   getFontSize?: () => number;
 }
 
-// ChatGPT-style morphing circle component
-const ChatGPTBlob: React.FC<{ size: number }> = ({ size }) => {
-  // Animated values for smooth effects
-  const pulseScale = useRef(new Animated.Value(1)).current;
-  const gradientRotation = useRef(new Animated.Value(0)).current;
-  const innerRipple1 = useRef(new Animated.Value(0.3)).current;
-  const innerRipple2 = useRef(new Animated.Value(0.3)).current;
-  const innerRipple3 = useRef(new Animated.Value(0.3)).current;
-  const rippleOpacity1 = useRef(new Animated.Value(0.4)).current;
-  const rippleOpacity2 = useRef(new Animated.Value(0.4)).current;
-  const rippleOpacity3 = useRef(new Animated.Value(0.4)).current;
+// Reference version pulse rings component for listening state
+const ListeningPulseRings: React.FC<{ sizes: any; shouldAnimate: boolean }> = ({ sizes, shouldAnimate }) => {
+  if (!shouldAnimate) return null;
 
-  useEffect(() => {
-    // Main breathing/pulsing animation
-    const createPulseAnimation = () => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseScale, {
-            toValue: 1.15,
-            duration: 2000,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseScale, {
-            toValue: 0.95,
-            duration: 1800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseScale, {
-            toValue: 1.08,
-            duration: 1600,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseScale, {
-            toValue: 1,
-            duration: 1400,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-    };
-
-    // Gradient rotation animation
-    const createRotationAnimation = () => {
-      return Animated.loop(
-        Animated.timing(gradientRotation, {
-          toValue: 1,
-          duration: 4000,
-          useNativeDriver: true,
-        })
-      );
-    };
-
-    // Inner ripple animations with different timing
-    const createRippleAnimation = (animValue: Animated.Value, opacityValue: Animated.Value, delay: number) => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.parallel([
-            Animated.timing(animValue, {
-              toValue: 0.8,
-              duration: 1200,
-              useNativeDriver: true,
-            }),
-            Animated.timing(opacityValue, {
-              toValue: 0.8,
-              duration: 1200,
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.parallel([
-            Animated.timing(animValue, {
-              toValue: 0.2,
-              duration: 1000,
-              useNativeDriver: true,
-            }),
-            Animated.timing(opacityValue, {
-              toValue: 0.1,
-              duration: 1000,
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.parallel([
-            Animated.timing(animValue, {
-              toValue: 0.6,
-              duration: 800,
-              useNativeDriver: true,
-            }),
-            Animated.timing(opacityValue, {
-              toValue: 0.5,
-              duration: 800,
-              useNativeDriver: true,
-            }),
-          ]),
-        ])
-      );
-    };
-
-    // Start all animations
-    createPulseAnimation().start();
-    createRotationAnimation().start();
-    createRippleAnimation(innerRipple1, rippleOpacity1, 0).start();
-    createRippleAnimation(innerRipple2, rippleOpacity2, 400).start();
-    createRippleAnimation(innerRipple3, rippleOpacity3, 800).start();
-
-    return () => {
-      pulseScale.stopAnimation();
-      gradientRotation.stopAnimation();
-      innerRipple1.stopAnimation();
-      innerRipple2.stopAnimation();
-      innerRipple3.stopAnimation();
-      rippleOpacity1.stopAnimation();
-      rippleOpacity2.stopAnimation();
-      rippleOpacity3.stopAnimation();
-    };
-  }, []);
-
-  // Convert rotation value to degrees
-  const rotationInterpolate = gradientRotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
+  const OuterRing = ({ size, delay = 0 }: { size: number; delay?: number }) => (
+    <Animatable.View
+      animation={{
+        0: {
+          opacity: 0.7,
+          transform: [{ scale: 1 }, { rotateX: '0deg' }],
+        },
+        1: {
+          opacity: 0,
+          transform: [{ scale: 2.0 }, { rotateX: '10deg' }],
+        },
+      }}
+      iterationCount="infinite"
+      duration={2000}
+      delay={delay}
+      easing="ease-out"
+      style={[
+        styles.pulseRing,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          position: 'absolute',
+        },
+      ]}
+    />
+  );
 
   return (
-    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}>
-      {/* Outer glow layer */}
-      <Animated.View
-        style={[
-          styles.chatGPTLayer,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            transform: [
-              { scale: pulseScale },
-              { rotate: rotationInterpolate },
-              { scale: 1.1 },
-            ],
-            opacity: 0.6,
-            position: 'absolute',
-          },
-        ]}
-      >
-        <LinearGradient
-          colors={['#4F46E5', '#6C63FF', '#8B5FE6', '#4F46E5']}
-          style={[styles.gradientFill, { borderRadius: size / 2 }]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        />
-      </Animated.View>
-
-      {/* Main circle */}
-      <Animated.View
-        style={[
-          styles.chatGPTLayer,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            transform: [
-              { scale: pulseScale },
-              { rotate: rotationInterpolate },
-            ],
-            position: 'absolute',
-          },
-        ]}
-      >
-        <LinearGradient
-          colors={['#4F46E5', '#6C63FF', '#8B5FE6', '#4F46E5']}
-          style={[styles.gradientFill, { borderRadius: size / 2 }]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        />
-      </Animated.View>
-
-      {/* Inner wave ripples */}
-      <Animated.View
-        style={[
-          styles.innerRipple,
-          {
-            width: size * 0.6,
-            height: size * 0.6,
-            borderRadius: (size * 0.6) / 2,
-            transform: [{ scale: innerRipple1 }],
-            opacity: rippleOpacity1,
-            position: 'absolute',
-          },
-        ]}
-      />
-      
-      <Animated.View
-        style={[
-          styles.innerRipple,
-          {
-            width: size * 0.7,
-            height: size * 0.7,
-            borderRadius: (size * 0.7) / 2,
-            transform: [{ scale: innerRipple2 }],
-            opacity: rippleOpacity2,
-            position: 'absolute',
-          },
-        ]}
-      />
-      
-      <Animated.View
-        style={[
-          styles.innerRipple,
-          {
-            width: size * 0.5,
-            height: size * 0.5,
-            borderRadius: (size * 0.5) / 2,
-            transform: [{ scale: innerRipple3 }],
-            opacity: rippleOpacity3,
-            position: 'absolute',
-          },
-        ]}
-      />
-    </View>
+    <>
+      <OuterRing size={sizes.pulseRing1} delay={0} />
+      <OuterRing size={sizes.pulseRing2} delay={400} />
+      <OuterRing size={sizes.pulseRing3} delay={800} />
+    </>
   );
 };
 
@@ -295,7 +117,11 @@ export default function VoiceBubble({
       
       // Content dimensions
       contentSize: Math.round(190 * finalMultiplier),
-      chatGPTSize: Math.round(180 * finalMultiplier), // Slightly smaller for better fit
+      
+      // Pulse rings (optimized sizes to stay within screen bounds)
+      pulseRing1: Math.round(110 * finalMultiplier),
+      pulseRing2: Math.round(140 * finalMultiplier),
+      pulseRing3: Math.round(170 * finalMultiplier),
       
       // Text sizing
       fontSize: Math.round(20 * finalMultiplier),
@@ -335,11 +161,11 @@ export default function VoiceBubble({
       width: dynamicSizes.bubbleSize,
       height: dynamicSizes.bubbleSize,
       borderRadius: dynamicSizes.bubbleRadius,
-      shadowColor: '#6963e7aa',
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.35,
+      shadowColor: '#4F46E5',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.4,
       shadowRadius: dynamicSizes.shadowRadius,
-      elevation: 24,
+      elevation: 28,
       backgroundColor: 'rgba(79,70,229,0.2)',
     },
     content: {
@@ -369,7 +195,6 @@ export default function VoiceBubble({
     },
   }), [dynamicSizes]);
   
-  const showChatGPTAnimation: boolean = status === 'speaking';
   const shouldAnimate: boolean = status === 'listening';
   
   const getText = (): string => {
@@ -398,6 +223,9 @@ export default function VoiceBubble({
 
   return (
     <View style={dynamicStyles.container}>
+      {/* Reference version pulse rings for listening state */}
+      <ListeningPulseRings sizes={dynamicSizes} shouldAnimate={shouldAnimate} />
+
       <View style={dynamicStyles.bubbleWrapper}>
         <LinearGradient
           colors={['#4F46E5', '#6C63FF', 'rgba(79,70,229,0.2)']}
@@ -408,23 +236,22 @@ export default function VoiceBubble({
       </View>
 
       <View style={dynamicStyles.content}>
-        {showChatGPTAnimation ? (
-          <ChatGPTBlob size={dynamicSizes.chatGPTSize} />
-        ) : shouldAnimate ? (
+        {shouldAnimate ? (
+          // Reference version breathing animation - more dramatic
           <Animatable.View
             animation={{
               0: { transform: [{ scale: 1 }] },
-              0.25: { transform: [{ scale: 1.1 }] },
-              0.5: { transform: [{ scale: 1.2 }] },
-              0.75: { transform: [{ scale: 1.1 }] },
+              0.25: { transform: [{ scale: 1.15 }] },
+              0.5: { transform: [{ scale: 1.3 }] },
+              0.75: { transform: [{ scale: 1.15 }] },
               1: { transform: [{ scale: 1 }] },
             }}
             duration={1400}
-            easing="easeInOut"
+            easing="ease-in-out"
             iterationCount="infinite"
             style={dynamicStyles.micIconWrapper}
           >
-            <View style={dynamicStyles.placeholderMic} />
+            <MicGradientIcon size={dynamicSizes.micSize} />
           </Animatable.View>
         ) : (
           <Text style={dynamicStyles.text}>{getText()}</Text>
@@ -435,24 +262,13 @@ export default function VoiceBubble({
 }
 
 const styles = StyleSheet.create({
-  chatGPTLayer: {
-    shadowColor: '#4F46E5',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 25,
-    elevation: 15,
-  },
-  gradientFill: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
-  innerRipple: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    shadowColor: 'rgba(255, 255, 255, 0.5)',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
-    elevation: 5,
+  // Reference version pulse ring styles - light blue theme
+  pulseRing: {
+    backgroundColor: '#d2ebff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
   },
 });

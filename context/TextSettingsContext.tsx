@@ -42,7 +42,7 @@ export const TextSizeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const getFontSize = () => {
     switch (textSize) {
       case 'Small': return 12;
-      case 'Large': return 17;
+      case 'Large': return 18;
       default: return 14;
     }
   };

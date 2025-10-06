@@ -689,7 +689,7 @@ export default function SettingsScreen() {
             style={styles.navButton}
             accessibilityLabel={t('back_button')}
           >
-            <Ionicons name="arrow-back" size={24} color="#222" style={{marginTop:5}}/>
+         <Ionicons name="chevron-back-outline" size={24} color="#222" style={{ marginTop: 5 }} />
           </TouchableOpacity>
           
           {/* Center Item */}
