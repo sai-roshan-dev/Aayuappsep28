@@ -87,7 +87,7 @@ export default function RegisterScreen() {
       title: { fontSize: Math.round(24 * multiplier), lineHeight: Math.round(24 * multiplier * 1.33) },
       subtitle: { fontSize: Math.round(18 * multiplier), lineHeight: Math.round(18 * multiplier * 1.33) },
       body: { fontSize: Math.round(16 * multiplier), lineHeight: Math.round(16 * multiplier * 1.375) },
-      caption: { fontSize: Math.round(11 * multiplier), lineHeight: Math.round(14 * multiplier * 1.25) },
+      caption: { fontSize: Math.round(14 * multiplier), lineHeight: Math.round(14 * multiplier * 1.25) },
       small: { fontSize: Math.round(12 * multiplier), lineHeight: Math.round(12 * multiplier * 1.25) },
     };
   }, [textSize]);
@@ -287,9 +287,9 @@ export default function RegisterScreen() {
     radioLabel: { ...fontSizes.subtitle, color: '#222', fontWeight: '400' },
     radioLabelSelected: { color: '#564CF3', fontWeight: '700' },
     buttonText: { ...fontSizes.subtitle, color: '#fff', fontWeight: '700' },
-    errorText: { ...fontSizes.caption, color: 'red', marginTop: -10, marginBottom: 15, width: 320, alignSelf: 'center', textAlign: 'left' },
-    accountExistsText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 30, marginTop: -10, width: 320, alignSelf: 'center' },
-    loginLink: { color: '#e53935', fontWeight: 'bold', textDecorationLine: 'underline' },
+    errorText: { ...fontSizes.caption, color: 'red', marginTop: -10, lineHeight: 22, textAlign: 'left', width: 320, alignSelf: 'center' ,paddingLeft:10},
+    accountExistsText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 2, marginTop: -10, lineHeight: 24 ,paddingLeft:10},
+    loginLink: { color: '#e53935', fontWeight: 'bold', textDecorationLine: 'underline', lineHeight: 24 },
   });
 
   return (

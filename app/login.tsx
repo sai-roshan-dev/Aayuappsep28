@@ -130,11 +130,11 @@ export default function LoginScreen() {
       color: '#222', 
       backgroundColor: '#fff'
     },
-    errorText: { ...fontSizes.caption, color: 'red', marginTop:-10 ,lineHeight:22},
+    errorText: { ...fontSizes.caption, color: 'red', marginTop:-10 ,lineHeight:22,marginLeft:5},
     buttonText: { ...fontSizes.subtitle, color: '#fff', fontWeight: '700', borderTopWidth: 5, borderTopColor: '#6c63ff' ,},
     bottomText: { ...fontSizes.caption, textAlign: 'center', marginTop: 1, color: '#222',lineHeight:24 },
     linkText: { color: '#6c63ff', fontWeight: '700', textDecorationLine: 'underline',lineHeight:24 },
-    accountNotFoundText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 2, marginTop: -10 ,lineHeight:24},
+    accountNotFoundText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 2, marginTop: -10 ,lineHeight:24,marginLeft:5},
     registerLink: { color: '#e53935', fontWeight: 'bold', textDecorationLine: 'underline' ,lineHeight:24},
   });
 
