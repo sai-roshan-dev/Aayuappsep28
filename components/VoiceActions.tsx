@@ -28,8 +28,8 @@ export default function VoiceActions({
   const isDark = colorScheme === 'dark';
   const scale = useRef(new Animated.Value(1)).current;
 
-  console.log('📏 VoiceActions received textSize:', textSize);
-  console.log('📏 VoiceActions received fontSize:', getFontSize?.());
+  // 🚀 NEW: Disable navigation when conversation is active
+  const isConversationActive = status === 'listening' || status === 'speaking' || status === 'connecting';
 
   // Device size detection
   const screenWidth = Dimensions.get('window').width;
@@ -41,14 +41,12 @@ export default function VoiceActions({
 
   // Dynamic sizing calculation
   const dynamicSizes = useMemo(() => {
-    // Text size multiplier
     const textMultipliers = {
       Small: 0.875,
       Medium: 1.0,
       Large: 1.125,
     };
 
-    // Device size multiplier
     const deviceMultipliers = {
       small: 0.85,
       medium: 1.0,
@@ -59,40 +57,20 @@ export default function VoiceActions({
     const deviceMultiplier = deviceMultipliers[deviceSize];
     const finalMultiplier = textMultiplier * deviceMultiplier;
 
-    console.log('📐 VoiceActions scaling:', {
-      textSize,
-      deviceSize,
-      textMultiplier,
-      deviceMultiplier,
-      finalMultiplier
-    });
-
-    // All measurements scale proportionally
     return {
-      // Main container
       wrapperWidth: Math.round(262 * finalMultiplier),
       wrapperHeight: Math.round(48 * finalMultiplier),
       borderRadius: Math.round(24 * finalMultiplier),
-      
-      // Icon circles
       iconCircle: Math.round(40 * finalMultiplier),
       iconSize: Math.round(20 * finalMultiplier),
-      
-      // Mic structure - maintaining exact proportional relationships
       outerRing: Math.round(80 * finalMultiplier),
       staticRing: Math.round(70 * finalMultiplier),
       innerCircle: Math.round(56 * finalMultiplier),
       micIconSize: Math.round(26 * finalMultiplier),
-      
-      // Fixed positioning offsets (exact half of dimensions)
       outerRingSize: 80 * finalMultiplier,
       staticRingSize: 70 * finalMultiplier,
-      
-      // Spacing - optimized for better bottom spacing
       sideSpacing: Math.round(4 * finalMultiplier),
       marginTop: Math.round(131 * Math.max(0.65, 1.4 - finalMultiplier * 0.4)),
-      
-      // Shadow
       shadowRadius: Math.round(15 * finalMultiplier),
     };
   }, [textSize, deviceSize]);
@@ -131,13 +109,16 @@ export default function VoiceActions({
       position: 'absolute',
       aspectRatio: 1,
     },
+    // 🚀 NEW: Style for disabled state
+    iconCircleDisabled: {
+      opacity: 1,
+    },
     chatIcon: {
       left: dynamicSizes.sideSpacing,
     },
     settingsIcon: {
       right: dynamicSizes.sideSpacing,
     },
-    // FIXED: Simplified outer ring positioning - no complex transforms
     outerWaveRing: {
       position: 'absolute',
       width: dynamicSizes.outerRingSize,
@@ -182,8 +163,11 @@ export default function VoiceActions({
   }), [dynamicSizes]);
 
   const handleCommentsPress = () => {
-    setActive('comments');
-    router.push('/history');
+    // 🚀 NEW: Only navigate if conversation is not active
+    if (!isConversationActive) {
+      setActive('comments');
+      router.push('/history');
+    }
   };
 
   const handleMicToggle = () => {
@@ -192,8 +176,11 @@ export default function VoiceActions({
   };
 
   const handleSettingsPress = () => {
-    setActive('settings');
-    router.push('/settings');
+    // 🚀 NEW: Only navigate if conversation is not active
+    if (!isConversationActive) {
+      setActive('settings');
+      router.push('/settings');
+    }
   };
 
   const isMicOff = permissionStatus === 'undetermined' || permissionStatus === 'denied';
@@ -221,13 +208,19 @@ export default function VoiceActions({
     return () => loop.stop();
   }, [isMicOff]);
 
-  console.log('🎯 VoiceActions rendering with sizes:', dynamicSizes);
-
   return (
     <View style={dynamicStyles.wrapper}>
       <View style={dynamicStyles.iconRow}>
-        {/* Chat Icon */}
-        <TouchableOpacity onPress={handleCommentsPress} style={[dynamicStyles.iconCircle, dynamicStyles.chatIcon]}>
+        {/* Chat Icon - 🚀 Disabled when conversation is active */}
+        <TouchableOpacity 
+          onPress={handleCommentsPress} 
+          style={[
+            dynamicStyles.iconCircle, 
+            dynamicStyles.chatIcon,
+            isConversationActive && dynamicStyles.iconCircleDisabled // 🚀 NEW
+          ]}
+          disabled={isConversationActive} // 🚀 NEW
+        >
           <Ionicons
             name={active === 'comments' ? 'chatbubble-ellipses' : 'chatbubble-outline'}
             size={dynamicSizes.iconSize}
@@ -235,9 +228,8 @@ export default function VoiceActions({
           />
         </TouchableOpacity>
 
-        {/* Mic Structure - FIXED: Proper nesting */}
+        {/* Mic Structure */}
         <View style={dynamicStyles.staticRing}>
-          {/* Outer Ring with Wave Animation - now positioned relative to staticRing */}
           <AnimatedRing
             animation={isMicOff ? 'pulse' : undefined}
             iterationCount="infinite"
@@ -246,9 +238,7 @@ export default function VoiceActions({
             style={dynamicStyles.outerWaveRing}
           />
           
-          {/* Blue Circle */}
           <View style={dynamicStyles.blueCircle}>
-            {/* Mic Icon */}
             <TouchableOpacity onPress={handleMicToggle} style={dynamicStyles.micTouchArea}>
               <Ionicons
                 name={permissionStatus === 'granted' ? 'mic-outline' : 'mic-off-outline'}
@@ -259,8 +249,16 @@ export default function VoiceActions({
           </View>
         </View>
 
-        {/* Settings Icon */}
-        <TouchableOpacity onPress={handleSettingsPress} style={[dynamicStyles.iconCircle, dynamicStyles.settingsIcon]}>
+        {/* Settings Icon - 🚀 Disabled when conversation is active */}
+        <TouchableOpacity 
+          onPress={handleSettingsPress} 
+          style={[
+            dynamicStyles.iconCircle, 
+            dynamicStyles.settingsIcon,
+            isConversationActive && dynamicStyles.iconCircleDisabled // 🚀 NEW
+          ]}
+          disabled={isConversationActive} // 🚀 NEW
+        >
           <Ionicons
             name={active === 'settings' ? 'settings' : 'settings-outline'}
             size={dynamicSizes.iconSize}
