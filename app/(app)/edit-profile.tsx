@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { View, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
 import { ThemedText } from '@/components/ThemedText';
+import ErrorAlertBox from '@/components/ErrorAlertBox';
+import SuccessAlertBox from '@/components/editsuccesbox'; // Add this import
 import * as SecureStore from 'expo-secure-store';
 
 export default function EditProfileScreen() {
@@ -15,6 +17,8 @@ export default function EditProfileScreen() {
   const [age, setAge] = useState('');
   const [gender, setGender] = useState<'Male' | 'Female' | 'Prefer not to say'>('Male');
   const [loading, setLoading] = useState(false);
+  const [errorVisible, setErrorVisible] = useState(false);
+  const [successVisible, setSuccessVisible] = useState(false); // Add this state
 
   // Dynamic font calculation system
   const fontSizes = useMemo(() => {
@@ -74,14 +78,28 @@ export default function EditProfileScreen() {
   }), [fontSizes]);
 
   const handleSave = async () => {
+    // Validation: Check if any field is empty - show the error alert
+    if (!name.trim() || !age.trim()) {
+      setErrorVisible(true);
+      return;
+    }
+
+    // Validation: Check if age is valid
+    const ageNum = Number(age);
+    if (isNaN(ageNum) || ageNum <= 0 || ageNum > 150) {
+      setErrorVisible(true);
+      return;
+    }
+
     setLoading(true);
     try {
       const token = await SecureStore.getItemAsync('token');
       if (!token) {
-        Alert.alert(t('error'), t('no_auth_token_login_again'));
+        setErrorVisible(true);
         setLoading(false);
         return;
       }
+
       const response = await fetch('https://bot.swarnaayu.com/user/update_profile/', {
         method: 'PATCH',
         headers: {
@@ -90,23 +108,29 @@ export default function EditProfileScreen() {
         },
         body: JSON.stringify({
           full_name: name,
-          age: Number(age),
+          age: ageNum,
           gender: gender.toLowerCase(),
         }),
       });
+
       if (response.ok) {
-        Alert.alert(t('success'), t('profile_updated_successfully'), [
-          { text: t('ok'), onPress: () => router.back() },
-        ]);
+        // Show success alert instead of using showAlert hook
+        setSuccessVisible(true);
       } else {
         const errorData = await response.json().catch(() => ({}));
-        Alert.alert(t('error'), errorData.detail || t('failed_update_profile'));
+        setErrorVisible(true);
       }
     } catch (err) {
-      Alert.alert(t('error'), t('error_occurred_try_again'));
+      setErrorVisible(true);
     } finally {
       setLoading(false);
     }
+  };
+
+  // Handle success alert close - navigate back
+  const handleSuccessClose = () => {
+    setSuccessVisible(false);
+    router.back();
   };
 
   return (
@@ -127,7 +151,7 @@ export default function EditProfileScreen() {
           accessibilityRole="button"
           activeOpacity={0.7}
         >
-<Ionicons name="chevron-back-outline" size={28} color="#222" style = {{marginTop:2}}/>
+          <Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:2}}/>
         </TouchableOpacity>
 
         {/* Center: Title */}
@@ -188,18 +212,28 @@ export default function EditProfileScreen() {
           )}
         </TouchableOpacity>
       </View>
+
+      {/* Error Alert Box */}
+      <ErrorAlertBox
+        visible={errorVisible}
+        onClose={() => setErrorVisible(false)}
+      />
+
+      {/* Success Alert Box */}
+      <SuccessAlertBox
+        visible={successVisible}
+        onClose={handleSuccessClose}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Reused header style logic from MyPrivacyScreen
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
-    paddingBottom: 16,
+    height: 62,
     paddingHorizontal: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,

@@ -101,7 +101,7 @@ const translations: Translations = {
     'is_required': 'is required',
     'must_be_digits': 'must be at least 10 digits',
     'continue_to': 'Continue to',
-    'enter_phone': 'Enter number',
+    'enter_phone': 'Enter Your Number',
     'phone_required': 'Phone number is required',
     'phone_digits': 'Please enter a valid phone number',
     //'phone_digits':'Phone number must be 10 digits',
@@ -127,6 +127,7 @@ const translations: Translations = {
     'connecting': 'Connecting',
     'idle': 'Idle',
     'mic_off': 'Mic Off',
+    
     // Onboarding (nested)
     onboarding: {
       title_1: 'Lonely? Bored? Curious?',
@@ -151,7 +152,7 @@ const translations: Translations = {
     'permission_denied': 'Permission Denied',
     'microphone_permission': 'Microphone permission is required',
     'invalid_phone': 'Invalid phone number',
-    'invalid_otp': 'Invalid OTP',
+    //'invalid_otp': 'Invalid OTP',
     'something_went_wrong': 'Something went wrong',
     "welcome_intro": "Welcome to Aayu! Your privacy is important to us. This Privacy Policy explains how we collect, use, and protect your personal data when you use our services.",
     'data_sharing_protection': 'Data Sharing & Protection',
@@ -241,6 +242,7 @@ const translations: Translations = {
 'english': 'English',
 'hindi': 'Hindi',
 'proceed': 'Proceed',
+"Select your language":"Select your language",
 // login tab values
     //'welcome': 'Welcome!',
     //'login_subtitle': 'Please log in to continue with Aayu',
@@ -298,12 +300,31 @@ const translations: Translations = {
     "10": "Nov",
     "11": "Dec"
 },
+//OTP screen error message key values 
+'wrong_otp': "Wrong OTP entered",
+'invalid_otp': "Invalid OTP. Please try again",
+'incomplete_otp': "Please enter correct 4 digits OTP",
+'empty_otp': "Please enter OTP",
+// alert model key values
+'failed_update_profile_alert': 'Failed to update\nyour profile',
+'profile_updated_successfully_alert': 'Profile updated\nsuccessfully',
+'delete_account_confirm_message': 'Are you sure you want to\ndelete your account ?',
+//'cancel': 'Cancel',  // You already have this!
+'yes_delete': 'Delete',
+'logout_confirm_message': 'Are you sure you want to\nLogout ?',
+//'logout': 'Logout',  // You already have this!
+'settings_saved_success_message': "Settings saved successfully\nWe'll see you soon!",
+//'success': 'Success',
+'unsaved_changes_modal_message': 'You have unsaved changes\nwhat would you like to do?',
+'discard_changes': 'Discard',
+//'save': 'Save',
     'invalid_name':'Name must be in letters and spaces only',
     "invalid_age": "Please enter a valid age",
     "field_required": "This field is required",
      "invalid_phone_number": "Invalid phone number format",
   "server_error_try_again": "Server error. Please try again",
   "network_error_check_connection": "Network error. Check your connection",
+  "optional": "Optional",
 //otp key values
  //"enter_otp": "Enter OTP",
   "enter_otp_subtitle": "Please enter the verification code sent to",
@@ -355,7 +376,7 @@ const translations: Translations = {
       placeholder_age: "Type your age...",
       prompt_gender: "What’s your gender?",
       prompt_phone: "Almost Done!\nWhat’s your WhatsApp number?",
-      placeholder_phone: "Enter Number"
+      placeholder_phone: "Enter Your Number"
     },
     male: "Male",
     female: "Female",
@@ -370,6 +391,7 @@ const translations: Translations = {
       microphone_off: 'माइक्रोफोन बंद है',
     },
     // Settings
+    'Select your language':'अपनी भाषा का चयन करें',
     'settings': 'सेटिंग्स',
     'account': 'खाता',
     'whatsapp_number': 'Whatsapp नंबर',
@@ -446,7 +468,7 @@ const translations: Translations = {
     'is_required': 'आवश्यक है',
     'must_be_digits': 'कम से कम 10 अंक होने चाहिए',
     'continue_to': 'जारी रखें',
-    'enter_phone': 'नंबर दर्ज करें',
+    'enter_phone': 'अपना नंबर दर्ज करें',
     'phone_required': 'फोन नंबर आवश्यक है',
     'phone_digits': 'एक मान्य दूरभाष क्रमांक दर्ज करे',
     //'phone_digits':'फ़ोन नंबर 10 अंकों का होना चाहिए',
@@ -471,6 +493,7 @@ const translations: Translations = {
     'connecting': 'कनेक्ट हो रहे हैं',
     'idle': 'निष्क्रिय',
     'mic_off': 'माइक बंद',
+      "optional": "वैकल्पिक",
     // Onboarding (nested)
     onboarding: {
        title_1: 'अकेलापन? बोरियत? जिज्ञासा?',
@@ -495,7 +518,7 @@ const translations: Translations = {
     'permission_denied': 'अनुमति अस्वीकृत',
     'microphone_permission': 'माइक्रोफोन की अनुमति आवश्यक है',
     'invalid_phone': 'अमान्य फोन नंबर',
-    'invalid_otp': 'अमान्य OTP',
+   // 'invalid_otp': 'अमान्य OTP',
     'something_went_wrong': 'कुछ गलत हो गया',
     'phone_max_digits': "अमान्य फ़ोन नंबर लंबाई",
     'data_sharing_protection': 'डेटा साझाकरण और सुरक्षा',
@@ -627,6 +650,25 @@ const translations: Translations = {
     "10": "नवंबर",
     "11": "दिसंबर"
 },
+// OTP screen error message hindi key values
+'wrong_otp': 'गलत OTP दर्ज किया गया',
+'invalid_otp': 'अमान्य OTP। कृपया पुनः प्रयास करें',
+'incomplete_otp': 'कृपया सही 4 अंकों का OTP दर्ज करें',
+'empty_otp': 'कृपया OTP दर्ज करें',
+
+// alert model hindi key values
+'failed_update_profile_alert': 'आपकी प्रोफ़ाइल अपडेट\nकरने में विफल',
+'profile_updated_successfully_alert': 'प्रोफ़ाइल सफलतापूर्वक\nअपडेट हुई',
+'delete_account_confirm_message': 'क्या आप वाकई अपना\nखाता हटाना चाहते हैं ?',
+//'cancel': 'रद्द करें',  // You already have this!
+'yes_delete': 'हटाएं',
+'logout_confirm_message': 'क्या आप वाकई\nलॉगआउट करना चाहते हैं ?',
+//'logout': 'लॉगआउट',  // You already have this!
+'settings_saved_success_message': 'सेटिंग्स सफलतापूर्वक सहेजी गईं\nजल्द मिलेंगे!',
+//'success': 'सफलता',
+'unsaved_changes_modal_message': 'आपके पास असहेजे परिवर्तन हैं\nआप क्या करना चाहेंगे?',
+'discard_changes': 'त्यागें',
+//'save': 'सहेजें',
 "invalid_phone_number": "अमान्य फ़ोन नंबर प्रारूप",
   "server_error_try_again": "सर्वर त्रुटि। कृपया दोबारा प्रयास करें",
   "network_error_check_connection": "नेटवर्क त्रुटि। कृपया अपना कनेक्शन जांचें",
@@ -712,7 +754,7 @@ const translations: Translations = {
       placeholder_age: "अपनी उम्र लिखें...",
       prompt_gender: "आपका लिंग क्या है?",
       prompt_phone: "लगभग हो गया!\nआपका WhatsApp नंबर क्या है?",
-      placeholder_phone: "नंबर दर्ज करें"
+      placeholder_phone: "अपना नंबर दर्ज करें"
     },
     // edit profile gender section
     male: "पुरुष",

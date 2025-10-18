@@ -51,7 +51,7 @@ export default {
       XI_AGENT_ID: process.env.XI_AGENT_ID,
       XI_API_KEY: process.env.XI_API_KEY,
       eas: {
-            "projectId": "882c896b-2532-4417-b80c-c767696d7ff7"
+              "projectId": "33e5e03e-c690-40d9-be9d-ff821998843e"
       }
     }
   }

@@ -1,17 +1,19 @@
 import React, { useState, useMemo } from 'react';
-import { View, TouchableOpacity, StyleSheet, Linking, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Linking, ScrollView, ActivityIndicator, Alert ,Image} from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
 import { ThemedText } from '@/components/ThemedText';
 import * as SecureStore from 'expo-secure-store';
+import DeleteAccountModal from '@/components/DeleteAccountModalV2';
 
 export default function MyPrivacyScreen() {
   const router = useRouter();
   const { t } = useLanguage();
   const { textSize } = useTextSize();
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   // Dynamic font calculation system
   const fontSizes = useMemo(() => {
@@ -62,7 +64,7 @@ export default function MyPrivacyScreen() {
     },
     caption: {
       fontSize: fontSizes.caption,
-      lineHeight: Math.round(fontSizes.caption * 1.29),
+      lineHeight: Math.round(fontSizes.caption * 1.3),
     },
     small: {
       fontSize: fontSizes.small,
@@ -80,8 +82,7 @@ export default function MyPrivacyScreen() {
         Alert.alert(
           t('error'),
           t('no_auth_token'),
-          [{ text: t('ok'), onPress: () => router.push('/login') }],
-          { cancelable: false }
+          [{ text: t('ok'), onPress: () => router.push('/login') }]
         );
         return;
       }
@@ -91,58 +92,54 @@ export default function MyPrivacyScreen() {
       return;
     }
 
-    Alert.alert(
-      t('confirm_delete_title'),
-      t('confirm_delete_message'),
-      [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('delete'),
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Token ${authToken}`,
-                },
-                body: JSON.stringify({ confirm: true }),
-              });
+    // Show custom modal instead of Alert
+    setShowDeleteModal(true);
+  };
 
-              if (response.ok) {
-                await SecureStore.deleteItemAsync('token');
-                let successMsg = t('account_deleted_success');
-                try {
-                  const data = await response.json();
-                  if (data && data.message) successMsg = data.message;
-                } catch (e) {}
-                Alert.alert(
-                  t('success'),
-                  successMsg,
-                  [{ text: t('ok'), onPress: () => router.replace('/login') }],
-                  { cancelable: false }
-                );
-              } else {
-                let errorMsg = t('delete_account_failed');
-                try {
-                  const errorData = await response.json();
-                  if (errorData && errorData.message) errorMsg = errorData.message;
-                } catch (e) {}
-                Alert.alert(t('error'), errorMsg);
-              }
-            } catch (error) {
-              Alert.alert(t('error'), t('network_error'));
-              console.error('Delete account error:', error);
-            } finally {
-              setIsDeleting(false);
-            }
-          },
+  const confirmDeleteAccount = async () => {
+    setShowDeleteModal(false);
+    setIsDeleting(true);
+
+    let authToken;
+    try {
+      authToken = await SecureStore.getItemAsync('token');
+      if (!authToken) return;
+
+      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Token ${authToken}`,
         },
-      ],
-      { cancelable: true }
-    );
+        body: JSON.stringify({ confirm: true }),
+      });
+
+      if (response.ok) {
+        await SecureStore.deleteItemAsync('token');
+        let successMsg = t('account_deleted_success');
+        try {
+          const data = await response.json();
+          if (data && data.message) successMsg = data.message;
+        } catch (e) {}
+        Alert.alert(
+          t('success'),
+          successMsg,
+          [{ text: t('ok'), onPress: () => router.replace('/login') }]
+        );
+      } else {
+        let errorMsg = t('delete_account_failed');
+        try {
+          const errorData = await response.json();
+          if (errorData && errorData.message) errorMsg = errorData.message;
+        } catch (e) {}
+        Alert.alert(t('error'), errorMsg);
+      }
+    } catch (error) {
+      Alert.alert(t('error'), t('network_error'));
+      console.error('Delete account error:', error);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleEmailLink = async () => {
@@ -250,11 +247,24 @@ export default function MyPrivacyScreen() {
           {isDeleting ? (
             <ActivityIndicator size="small" color="#e53935" />
           ) : (
-            <MaterialIcons name="delete" size={24} color="#e53935" />
+           // <MaterialIcons name="delete" size={24} color="#e53935" />
+           <View  style={{justifyContent:'center',alignItems:'center',marginTop:2}}>
+                       <Image
+                         source={require('../../assets/images/trashicon.png')}//Swarnaayu/assets/images/trashicon.png
+                         style={{ width: 24, height: 24, tintColor: '#F50000' }}
+                       />
+                     </View>
           )}
           <ThemedText style={[styles.deleteButtonText, dynamicStyles.subtitle]}>{t('delete_account')}</ThemedText>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Delete Account Modal */}
+      <DeleteAccountModal
+        visible={showDeleteModal}
+        onCancel={() => setShowDeleteModal(false)}
+        onConfirm={confirmDeleteAccount}
+      />
     </View>
   );
 }
@@ -269,8 +279,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
-    paddingBottom: 16,
+    height: 62,
     paddingHorizontal: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
@@ -289,10 +298,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '700',
     color: '#111',
-    paddingVertical: 8, // More padding to ensure no clipping
-    paddingTop: 5, // Extra top padding specifically for diacritics
-    includeFontPadding: false, // Remove Android default padding
-    textAlignVertical: 'center', // Center vertically on Android
+    paddingVertical: 8,
+    paddingTop: 5,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   // Right: Placeholder with same width as back button
   rightPlaceholder: {
@@ -337,8 +346,9 @@ const styles = StyleSheet.create({
   },
   lastUpdated: {
     color: '#666',
-    marginTop: 12,
-    marginBottom: 20,
+    marginTop: 25,
+    //paddingTop:30,
+    marginBottom: -15,
     textAlign: 'center',
   },
   deleteButton: {
@@ -358,5 +368,6 @@ const styles = StyleSheet.create({
     color: '#e53935',
     fontWeight: '700',
     marginLeft: 10,
+    marginTop:2
   },
 });

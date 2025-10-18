@@ -17,8 +17,11 @@ import { useTextSize, TextSizeType } from '../context/TextSettingsContext';
 import { ThemedText } from '../components/ThemedText';
 import { useOTPAuthMutation, useAuthMutation } from '../hooks/useAuthMutation';
 
+type ErrorType = 'wrong_otp' | 'invalid_otp' | 'incomplete_otp' | 'empty_otp' | null;
+
 export default function OtpScreen() {
   const [otp, setOtp] = useState<string[]>(['', '', '', '']);
+  const [errorType, setErrorType] = useState<ErrorType>(null);
   const inputRefs = useRef<Array<TextInput | null>>([]);
   const { phoneNumber } = useLocalSearchParams();
   const phone = Array.isArray(phoneNumber) ? phoneNumber[0] : phoneNumber;
@@ -89,9 +92,38 @@ export default function OtpScreen() {
     }
   };
 
+  const clearOtpAndFocusFirst = () => {
+    setOtp(['', '', '', '']);
+    setTimeout(() => {
+      inputRefs.current[0]?.focus();
+    }, 100);
+  };
+
   const handleSubmit = () => {
     if (isVerifying) return;
+    
     const code = otp.join('');
+    
+    // Validation before API call
+    if (code.length === 0) {
+      setErrorType('empty_otp');
+      clearOtpAndFocusFirst();
+      return;
+    }
+    
+    if (code.length < 4) {
+      setErrorType('incomplete_otp');
+      clearOtpAndFocusFirst();
+      return;
+    }
+    
+    // Check for non-numeric characters
+    if (!/^\d{4}$/.test(code)) {
+      setErrorType('invalid_otp');
+      clearOtpAndFocusFirst();
+      return;
+    }
+    
     const data = { phone_number: phone, otp_code: code };
 
     console.log('OTP Verification Params:', data);
@@ -100,6 +132,7 @@ export default function OtpScreen() {
       onSuccess: async (res) => {
         try {
           console.log('OTP verification successful:', res);
+          setErrorType(null); // Clear any errors
           await Promise.all([
             SecureStore.setItemAsync('token', res.access_token),
             SecureStore.setItemAsync('phone_number', res.user.phone_number),
@@ -117,13 +150,13 @@ export default function OtpScreen() {
       },
       onError: (error: any) => {
         console.error('OTP Mutation Error:', error);
-        Alert.alert(t('error'), error.response?.data?.message || t('invalid_otp'));
+        setErrorType('wrong_otp');
+        clearOtpAndFocusFirst();
       },
     });
   };
 
   const fontSizes = useMemo(() => {
-    // No fallback needed as the context now guarantees a non-null value
     const multipliers = { Small: 0.875, Medium: 1.0, Large: 1.125 };
     const multiplier = multipliers[textSize];
     return {
@@ -131,10 +164,16 @@ export default function OtpScreen() {
       title: { fontSize: Math.round(24 * multiplier) },
       subtitle: { fontSize: Math.round(18 * multiplier) },
       body: { fontSize: Math.round(16 * multiplier) },
+      error: { fontSize: Math.round(12 * multiplier) },
     };
   }, [textSize]);
 
   const handleChange = (text: string, index: number) => {
+    // Clear error when user starts typing
+    if (errorType) {
+      setErrorType(null);
+    }
+    
     if (/^\d$/.test(text)) {
       const newOtp = [...otp];
       newOtp[index] = text;
@@ -149,6 +188,11 @@ export default function OtpScreen() {
 
   const handleKeyPress = (e: any, index: number) => {
     if (e.nativeEvent.key === 'Backspace') {
+      // Clear error when user starts typing
+      if (errorType) {
+        setErrorType(null);
+      }
+      
       const newOtp = [...otp];
       if (otp[index]) {
         newOtp[index] = '';
@@ -161,37 +205,76 @@ export default function OtpScreen() {
   
   const handleResendOtp = () => {
     if (isResending) return;
+    setErrorType(null); // Clear errors on resend
+    setOtp(['', '', '', '']); // Clear OTP inputs
     resendOtp({ phoneNumber: phone }, {
-      onSuccess: () => Alert.alert(t('otp_resent'), t('new_otp_sent')),
-      onError: () => Alert.alert(t('error'), t('failed_resend_otp')),
+      onSuccess: () => {
+        // No message displayed - silent success
+        inputRefs.current[0]?.focus();
+      },
+      onError: () => {
+        // No message displayed - silent failure
+        console.error('Failed to resend OTP');
+      },
     });
   };
 
   const dynamicStyles = StyleSheet.create({
-    titleText: { ...fontSizes.largeTitle, fontWeight: '700', color: '#6c63ff', marginBottom: 16, textAlign: 'center' ,lineHeight: Math.round(fontSizes.largeTitle.fontSize * 1.3)},
-    subtitleText: { ...fontSizes.body, color: '#333333', textAlign: 'center', marginBottom: 40 },
+    titleText: { 
+      ...fontSizes.largeTitle, 
+      fontWeight: '600', 
+      color: '#6c63ff', 
+      marginBottom: 16, 
+      textAlign: 'center',
+      lineHeight: Math.round(fontSizes.largeTitle.fontSize * 1.3)
+    },
+    subtitleText: { 
+      ...fontSizes.body, 
+      color: '#333333', 
+      textAlign: 'center', 
+      marginBottom: 40, 
+      fontWeight: '400'
+    },
     otpInput: { 
       width: 60, 
       height: 60, 
       borderWidth: 1, 
-      borderColor: '#000000', 
+      borderColor: errorType ? '#F50000' : '#000000', 
       borderRadius: 8, 
       textAlign: 'center', 
       ...fontSizes.title, 
       color: '#000000',
     },
-    verifyButtonText: { ...fontSizes.subtitle, color: '#ffffff', fontWeight: '700' },
-    resendText: { ...fontSizes.body, textAlign: 'center', color: '#333333' },
-    resendLink: { color: '#6c63ff', fontWeight: '600' },
+    errorText: {
+      ...fontSizes.error,
+      color: '#F50000',
+      textAlign: 'center',
+      fontWeight: '400',
+    },
+    verifyButtonText: { 
+      ...fontSizes.subtitle, 
+      color: '#ffffff', 
+      fontWeight: '700' 
+    },
+    resendText: { 
+      ...fontSizes.body, 
+      textAlign: 'center', 
+      color: '#333333', 
+      fontWeight: '300'
+    },
+    resendLink: { 
+      color: '#6c63ff', 
+      fontWeight: '400' 
+    },
   });
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-        <Ionicons name="chevron-back-outline" size={28} color="#222" />
-         </TouchableOpacity>
-      </View>
+          <Ionicons name="chevron-back-outline" size={28} color="#222" />
+        </TouchableOpacity>
+      
       <View style={styles.content}>
         <Image source={require('../assets/images/otp-icon.png')} style={styles.securityIconImage} />
         <ThemedText type="title" style={dynamicStyles.titleText}>{t('enter_otp')}</ThemedText>
@@ -213,10 +296,20 @@ export default function OtpScreen() {
             />
           ))}
         </View>
+        
+        {/* Error Message Container - Fixed height to prevent layout shift */}
+        <View style={styles.errorContainer}>
+          {errorType && (
+            <ThemedText style={dynamicStyles.errorText}>
+              {t(errorType)}
+            </ThemedText>
+          )}
+        </View>
+        
         <TouchableOpacity
-          style={[styles.verifyButton, (isVerifying || otp.join('').length < 4) && styles.verifyButtonDisabled]}
-          disabled={isVerifying || otp.join('').length < 4}
+          style={styles.verifyButton}
           onPress={handleSubmit}
+          disabled={isVerifying}
         >
           {isVerifying ? (
             <ActivityIndicator color="#fff" />
@@ -245,13 +338,12 @@ const styles = StyleSheet.create({
     flex: 1, 
     backgroundColor: '#ffffff' 
   },
-  header: {
-    paddingTop: 60,
-    paddingHorizontal: 20,
-  },
   backButton: {
     width: 24,
     height: 24,
+    left: 24,
+    top: 24,
+    paddingTop: -40,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -259,7 +351,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingTop: 40,
+    paddingTop: 100,
   },
   securityIconImage: {
     width: 80,
@@ -270,7 +362,13 @@ const styles = StyleSheet.create({
   otpContainer: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    marginBottom: 40,
+    width: '100%',
+  
+  },
+  errorContainer: {
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
     width: '100%',
   },
   verifyButton: {
@@ -281,12 +379,10 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     width: '100%',
     height: 60,
-  },
-  verifyButtonDisabled: {
-    backgroundColor: '#cccccc',
+    marginTop: 17,
   },
   resendContainer: {
     alignItems: 'center',
+    marginTop: -15,
   },
 });
-

@@ -159,16 +159,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff' 
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 0,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  height: 62,              // ← CHANGED
+  paddingHorizontal: 16,   // ← KEEP
+  backgroundColor: '#fff',
+  borderBottomWidth: 1,
+  borderBottomColor: '#eee',
+},
   headerTitle: {
     fontWeight: '700',
     color: '#111',

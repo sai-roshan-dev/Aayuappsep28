@@ -386,14 +386,14 @@ const ChatScreen = () => {
                   <ThemedText style={[styles.messageText, dynamicStyles.body]}>{message.user_message}</ThemedText>
                 )}
               </View>
-              <Text style={[styles.timestamp, styles.myTimestamp, dynamicStyles.small]}>
-                <View style={[styles.whatsappicon]}>
-                  {message.channel === 'whatsapp' && (
-                    <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={styles.channelIcon} />
-                  )}
-                </View>
-                {formatChatTimestamp(timezoneAdjustedDate, t, language)}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                {message.channel === 'whatsapp' && (
+                  <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={{ marginRight: 4, marginBottom: -2 }} />
+                )}
+                <Text style={[styles.timestamp, styles.myTimestamp, dynamicStyles.small]}>
+                  {formatChatTimestamp(timezoneAdjustedDate, t, language)}
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -534,7 +534,7 @@ const ChatScreen = () => {
       {/* Top Navbar */}
       <View style={styles.navbar}>
         <TouchableOpacity onPress={() => router.back()}> 
-<Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:10}}/>
+          <Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:0}}/>
         </TouchableOpacity>
         <ThemedText type="title" style={[styles.navbarTitle, dynamicStyles.title]}>{t('history')}</ThemedText>
         <View style={{ width: 28 }} />
@@ -549,7 +549,6 @@ const ChatScreen = () => {
           data={chatItems}
           keyExtractor={(item) => item.id}
           renderItem={renderChatItem}
-          // REMOVED: inverted prop to show normal chronological order
           contentContainerStyle={styles.messagesList}
           onEndReached={() => {
             if (chatMessages && page * MESSAGES_PER_PAGE < chatMessages.length) {
@@ -561,7 +560,6 @@ const ChatScreen = () => {
           ListFooterComponent={
             isLoadingMore ? <ActivityIndicator size="large" style={{ marginVertical: 8 }} /> : null
           }
-          // Auto-scroll to bottom when new messages arrive
           onContentSizeChange={() => {
             if (flatListRef.current && chatItems.length > 0) {
               flatListRef.current.scrollToEnd({ animated: true });
@@ -577,6 +575,7 @@ const ChatScreen = () => {
               onChangeText={setNewMessage}
               placeholder={t('type_message')}
               placeholderTextColor="#999"
+              textAlignVertical="center"
             />
             <TouchableOpacity
               style={styles.sendButton}
@@ -592,13 +591,12 @@ const ChatScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f0f0' },
+  container: { flex: 1, backgroundColor: '#F5F5F5' },
   navbar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 0,
-    paddingBottom: 16,
+    height: 62,
     paddingHorizontal: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
@@ -608,7 +606,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111',
     textAlign: 'center',
-    marginTop: 4,
   },
   messagesList: { paddingHorizontal: 15, paddingBottom: 10 },
   messageContainer: { marginVertical: 2, flexDirection: 'row' },
@@ -620,13 +617,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginVertical: 2,
   },
-  whatsappicon: {
-    marginTop: 6.7,
-  },
   myMessageBubble: {
-    backgroundColor: '#73a0ff',
-    borderBottomRightRadius: 1,
-  },
+  backgroundColor: 'rgba(79, 70, 229, 0.45)',
+  borderBottomRightRadius: 1,
+}
+,
   otherMessageBubble: {
     backgroundColor: '#fff',
     borderBottomLeftRadius: 1,
@@ -636,10 +631,8 @@ const styles = StyleSheet.create({
   myTimestamp: { color: '#666', alignSelf: 'flex-end' },
   otherTimestamp: { color: '#666', alignSelf: 'flex-end' },
   inputWrapper: {
-    backgroundColor: '#f0f0f0',
-    borderTopWidth: 1,
-    borderTopColor: '#ddd',
-  },
+  backgroundColor: '#f0f0f0',
+},
   inputContainer: {
     flexDirection: 'row',
     padding: 15,
@@ -648,21 +641,21 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 20,
+    backgroundColor: 'rgba(79, 70, 229, 0.1)',
+    borderRadius: 24,
+    height: 46,
     paddingHorizontal: 15,
-    paddingVertical: 8,
     maxHeight: 100,
   },
- sendButton: {
-  marginLeft: 10,
-  backgroundColor: '#5094f8',
-  width: 40, // fixed width
-  height: 40, // fixed height
-  borderRadius: 20, // half of width/height → circle
-  justifyContent: 'center',
-  alignItems: 'center',
-},
+  sendButton: {
+    marginLeft: 10,
+    backgroundColor: '#4f46E5',
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   messagePairContainer: {
     marginVertical: 8,
   },
@@ -697,7 +690,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#888',
   },
-  // Date Header Styles - keeping minimal WhatsApp style
   dateHeaderContainer: {
     alignItems: 'center',
     marginVertical: 8,

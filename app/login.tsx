@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, BackHandler, Platform, KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard } from 'react-native';
+import { View, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, BackHandler, Platform, KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from 'react-native-responsive-screen';
 import * as SecureStore from 'expo-secure-store';
@@ -11,6 +11,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
 import { ThemedText } from '@/components/ThemedText';
 import CustomCountryPicker from '@/components/CustomCountryPicker';
+import Animated from 'react-native-reanimated';
 
 // Simple Country type definition
 type Country = { cca2: string; callingCode: string; flag: string };
@@ -65,16 +66,10 @@ export default function LoginScreen() {
   // Get dynamic max length for current country
   const currentPhoneLength = PHONE_LENGTHS[cca2] || { min: 10, max: 15 };
 
-  // 🔧 PHONE INPUT FONT SIZE CONFIGURATION
-  // Placeholder: Fixed 12px for all text sizes (so long text fits)
-  // Input Value: Dynamic based on user's text size preference (for readability)
-  const PLACEHOLDER_FONT_SIZE = 12; // 🎯 Adjust this value if placeholder needs to be smaller/larger
+  const PLACEHOLDER_FONT_SIZE = 12;
   
-  // Input font sizes based on text size setting (uses fontSizes.body as base: 16px)
   const getInputFontSize = () => {
-    // Small: 14px, Medium: 16px, Large: 18px
-    // 🎯 To adjust: change the base value (16) or multipliers below
-    const baseSize = 16; // Base font size for Medium text setting
+    const baseSize = 16;
     const multipliers = { Small: 0.875, Medium: 1.0, Large: 1.125 };
     return Math.round(baseSize * multipliers[textSize]);
   };
@@ -126,15 +121,15 @@ export default function LoginScreen() {
     labelText: {...fontSizes.body,fontWeight: '400'},
     countryCodeText: fontSizes.body,
     phoneInput: { 
-      fontSize: getInputFontSize(), // 🎯 Dynamic: 14px/16px/18px based on text size
+      fontSize: getInputFontSize(),
       color: '#222', 
       backgroundColor: '#fff'
     },
     errorText: { ...fontSizes.caption, color: 'red', marginTop:-10 ,lineHeight:22,marginLeft:5},
-    buttonText: { ...fontSizes.subtitle, color: '#fff', fontWeight: '700', borderTopWidth: 5, borderTopColor: '#6c63ff' ,},
+    buttonText: { ...fontSizes.subtitle, color: '#fff', fontWeight: '700',marginTop:5,lineHeight:Math.round(fontSizes.subtitle.fontSize * 1.3) },
     bottomText: { ...fontSizes.caption, textAlign: 'center', marginTop: 1, color: '#222',lineHeight:24 },
     linkText: { color: '#6c63ff', fontWeight: '700', textDecorationLine: 'underline',lineHeight:24 },
-    accountNotFoundText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 2, marginTop: -10 ,lineHeight:24,marginLeft:5},
+    accountNotFoundText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 20, marginTop: -10 ,lineHeight:24,marginLeft:5},
     registerLink: { color: '#e53935', fontWeight: 'bold', textDecorationLine: 'underline' ,lineHeight:24},
   });
 
@@ -197,7 +192,7 @@ export default function LoginScreen() {
                       <ThemedText style={[styles.countryCodeText, dynamicStyles.countryCodeText]}>
                         {country ? country.callingCode : countryCode}
                       </ThemedText>
-                      <Ionicons name="chevron-down" size={16} color="black" style={{ marginLeft: 2 }} />
+                      <Ionicons name="chevron-down" size={20} color="black" style={{ marginLeft:-2,marginTop:2 }} />
                     </TouchableOpacity>
                     
                     <View style={styles.inputWrapper}>
@@ -206,10 +201,9 @@ export default function LoginScreen() {
                         style={[
                           styles.phoneInput, 
                           dynamicStyles.phoneInput,
-                           // 🎯 Fixed 12px for placeholder
                         ]}
                         placeholder={t('enter_phone')}
-                        placeholderTextColor="#b3aefc"
+                        placeholderTextColor="rgba(179, 174, 252, 0.4)"
                         keyboardType="phone-pad"
                         maxLength={currentPhoneLength.max}
                         onChangeText={text => {
@@ -231,29 +225,34 @@ export default function LoginScreen() {
                 {t('account_not_found')}{' '}
                 <ThemedText
                   style={[dynamicStyles.accountNotFoundText, dynamicStyles.registerLink]}
-                  onPress={() => router.push('/register')}
+                  onPress={() => router.push({ pathname: '/register', params: { animate: 'true' } })}
                 >
                   {t('Register')}
                 </ThemedText>
                 .
               </ThemedText>
             ) : null}
-            <TouchableOpacity
-              style={styles.button}
-              onPress={handleSubmit(handleLogin)}
-              disabled={isPending}
-            >
-              {isPending ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <ThemedText style={dynamicStyles.buttonText}>{t('login')}</ThemedText>
-              )}
-            </TouchableOpacity>
+            
+            {/* Animated Login Button with Shared Transition */}
+            <Animated.View sharedTransitionTag="authButton">
+              <TouchableOpacity
+                style={styles.button}
+                onPress={handleSubmit(handleLogin)}
+                disabled={isPending}
+              >
+                {isPending ? (
+                  <ActivityIndicator color="#fff" style={{marginTop: 8}}/>//changed marginTop from 6 to 8 for the loading indicator to be vertically centered
+                ) : (
+                  <ThemedText style={dynamicStyles.buttonText}>{t('login')}</ThemedText>
+                )}
+              </TouchableOpacity>
+            </Animated.View>
+
             <ThemedText style={dynamicStyles.bottomText}>
               {t('dont_have_account')}{' '}
               <ThemedText
                 style={[dynamicStyles.bottomText, dynamicStyles.linkText]}
-                onPress={() => router.push('/register')}
+                onPress={() => router.push({ pathname: '/register', params: { animate: 'true' } })}
               >
                 {t('Register')}
               </ThemedText>
@@ -271,7 +270,7 @@ export default function LoginScreen() {
             setCountry(country);
           }}
           selectedCountry={countryCode}
-          paddingTop={280}
+          paddingTop={260}
         />
       </View>
     </TouchableWithoutFeedback>
@@ -354,10 +353,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingLeft: 16,
+    paddingHorizontal: 12,
     marginRight: 0,
-    paddingRight: 5,
     paddingVertical: 0,
     height: '100%',
     backgroundColor: 'rgba(108, 99, 255, 0.1)',
@@ -365,7 +362,7 @@ const styles = StyleSheet.create({
   countryCodeText: {
     color: 'black',
     fontWeight: '700',
-    marginRight: 5,
+    marginRight: 4,
   },
   inputWrapper: {
     flex: 1,
@@ -374,9 +371,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   flagEmoji: {
-    fontSize: 24,
+    fontSize: 20,
     marginRight: 8,
-    marginTop: 5,
+    marginTop: 2,
     lineHeight: 24,
   },
   phoneInput: {
@@ -390,7 +387,7 @@ const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: '#6c63ff',
-    paddingVertical: 16,
+    paddingVertical: 10,
     borderRadius: 6,
     alignItems: 'center',
     marginTop: 8,

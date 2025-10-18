@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, TextInput } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, TextInput, Animated, Easing } from 'react-native';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface Country {
@@ -39,6 +39,52 @@ const COUNTRIES: Country[] = [
   { code: 'GB', callingCode: '+44', nameEn: 'United Kingdom', nameHi: 'यूनाइटेड किंगडम', flag: '🇬🇧', cca2: 'GB' },
 ];
 
+// Animated Country Item Component
+const AnimatedCountryItem = ({ 
+  item, 
+  isSelected, 
+  onPress, 
+  countryName 
+}: { 
+  item: Country; 
+  isSelected: boolean; 
+  onPress: () => void; 
+  countryName: string;
+}) => {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePress = () => {
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 0.96,
+        duration: 100,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.quad),
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.cubic),
+      })
+    ]).start(() => onPress());
+  };
+
+  return (
+    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <TouchableOpacity
+        style={[styles.countryItem, isSelected && styles.selectedItem]}
+        onPress={handlePress}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.flag}>{item.flag}</Text>
+        <Text style={styles.callingCode}>{item.callingCode}</Text>
+        <Text style={styles.countryName}>{countryName}</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+};
+
 export default function CustomCountryPicker({
   visible,
   onClose,
@@ -47,7 +93,56 @@ export default function CustomCountryPicker({
   paddingTop = 250,
 }: CustomCountryPickerProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { t, language } = useLanguage();
+
+  // Animation refs
+  const slideAnim = useRef(new Animated.Value(600)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  // Trigger animation when visible prop changes
+  useEffect(() => {
+    if (visible) {
+      setIsModalVisible(true);
+      
+      // SLOW GRACEFUL RISE - Like reverse gravity, floating upward
+      Animated.parallel([
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 800, // Slower for graceful, watchable motion
+          useNativeDriver: true,
+          easing: Easing.bezier(0.25, 0.46, 0.45, 0.94), // Gentle ease-out curve
+        }),
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+          easing: Easing.out(Easing.quad),
+        })
+      ]).start();
+    } else {
+      // Smooth close animation (faster than open)
+      Animated.parallel([
+        Animated.timing(slideAnim, {
+          toValue: 600,
+          duration: 350,
+          useNativeDriver: true,
+          easing: Easing.bezier(0.4, 0.0, 0.6, 1),
+        }),
+        Animated.timing(backdropAnim, {
+          toValue: 0,
+          duration: 350,
+          useNativeDriver: true,
+          easing: Easing.in(Easing.quad),
+        })
+      ]).start(() => {
+        setIsModalVisible(false);
+        setSearchQuery('');
+        setIsSearchFocused(false); // Reset focus state
+      });
+    }
+  }, [visible, slideAnim, backdropAnim]);
 
   const filteredCountries = COUNTRIES.filter((country) => {
     const query = searchQuery.toLowerCase();
@@ -58,30 +153,29 @@ export default function CustomCountryPicker({
     );
   });
 
+  const handleSelectCountry = (item: Country) => {
+    onSelect(item);
+    setSearchQuery('');
+    onClose();
+  };
+
   const renderCountryItem = ({ item }: { item: Country }) => {
     const isSelected = selectedCountry === item.callingCode;
     const countryName = language === 'Hindi' ? item.nameHi : item.nameEn;
     
     return (
-      <TouchableOpacity
-        style={[styles.countryItem, isSelected && styles.selectedItem]}
-        onPress={() => {
-          onSelect(item);
-          setSearchQuery('');
-          onClose();
-        }}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.flag}>{item.flag}</Text>
-        <Text style={styles.callingCode}>{item.callingCode}</Text>
-        <Text style={styles.countryName}>{countryName}</Text>
-      </TouchableOpacity>
+      <AnimatedCountryItem
+        item={item}
+        isSelected={isSelected}
+        onPress={() => handleSelectCountry(item)}
+        countryName={countryName}
+      />
     );
   };
 
   return (
     <Modal
-      visible={visible}
+      visible={isModalVisible}
       transparent
       animationType="none"
       onRequestClose={onClose}
@@ -92,32 +186,55 @@ export default function CustomCountryPicker({
         activeOpacity={1}
         onPress={onClose}
       >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={styles.modalContent}
-          onPress={(e) => e.stopPropagation()}
+        {/* Animated Backdrop */}
+        <Animated.View 
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: 'rgba(0, 0, 0, 0.5)',
+              opacity: backdropAnim,
+            }
+          ]}
+        />
+
+        {/* Animated Modal Content */}
+        <Animated.View
+          style={[
+            styles.modalContent,
+            {
+              transform: [{ translateY: slideAnim }]
+            }
+          ]}
         >
-          {/* Search Input */}
-          <TextInput
-            style={styles.searchInput}
-            placeholder={t('select_country')}
-            placeholderTextColor="black"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          
-          {/* Country List */}
-          <FlatList
-            data={filteredCountries}
-            keyExtractor={(item) => item.code}
-            renderItem={renderCountryItem}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
-            keyboardShouldPersistTaps="handled"
-          />
-        </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            style={{ flex: 1 }}
+          >
+            {/* Search Input */}
+            <TextInput
+              style={styles.searchInput}
+              placeholder={t('select_country')}
+              placeholderTextColor={isSearchFocused ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 1)'}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            
+            {/* Country List */}
+            <FlatList
+              data={filteredCountries}
+              keyExtractor={(item) => item.code}
+              renderItem={renderCountryItem}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.listContent}
+              keyboardShouldPersistTaps="handled"
+            />
+          </TouchableOpacity>
+        </Animated.View>
       </TouchableOpacity>
     </Modal>
   );
@@ -152,7 +269,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     fontSize: 18,
     color: '#222',
-    fontWeight:500
+    fontWeight: '500'
   },
   listContent: {
     paddingBottom: 20,
