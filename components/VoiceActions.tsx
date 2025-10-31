@@ -1,230 +1,380 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { View, TouchableOpacity, StyleSheet, useColorScheme, Animated, Easing, Dimensions } from 'react-native';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import {
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  useColorScheme,
+  Animated,
+  Easing,
+  Dimensions,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Animatable from 'react-native-animatable';
-import { TextSizeType } from '@/context/TextSettingsContext';
+import { type TextSizeType } from '@/context/TextSettingsContext';
 
-type Props = {
-  status: 'idle' | 'listening' | 'mic-off' | 'connecting' | 'speaking';
-  permissionStatus?: string;
+// ============================================================================
+// Types
+// ============================================================================
+
+type VoiceStatus = 'idle' | 'listening' | 'mic-off' | 'connecting' | 'speaking';
+type PermissionStatus = 'undetermined' | 'denied' | 'granted' | string;
+type ActiveButton = 'comments' | 'mic' | 'settings' | null;
+type DeviceSize = 'small' | 'medium' | 'large';
+
+interface VoiceActionsProps {
+  status: VoiceStatus;
+  permissionStatus?: PermissionStatus;
   microphonePermission?: boolean;
   onMicToggle: () => void;
   textSize?: TextSizeType;
   getFontSize?: () => number;
+}
+
+interface DynamicSizes {
+  wrapperWidth: number;
+  wrapperHeight: number;
+  borderRadius: number;
+  iconCircle: number;
+  iconSize: number;
+  outerRing: number;
+  staticRing: number;
+  innerCircle: number;
+  micIconSize: number;
+  outerRingSize: number;
+  staticRingSize: number;
+  sideSpacing: number;
+  marginTop: number;
+  shadowRadius: number;
+}
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+const COLORS = {
+  BACKGROUND: '#FFFFFF',
+  PRIMARY: '#4F46E5',
+  PRIMARY_TRANSPARENT: '#4F46E51A',
+  ICON: 'white',
+} as const;
+
+const TEXT_SIZE_MULTIPLIERS: Record<TextSizeType, number> = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+} as const;
+
+const DEVICE_SIZE_MULTIPLIERS: Record<DeviceSize, number> = {
+  small: 0.85,
+  medium: 1.0,
+  large: 1.15,
+} as const;
+
+const SCREEN_SIZE_BREAKPOINTS = {
+  SMALL_MAX: 375,
+  LARGE_MIN: 414,
+} as const;
+
+const BASE_SIZES = {
+  WRAPPER_WIDTH: 262,
+  WRAPPER_HEIGHT: 48,
+  BORDER_RADIUS: 24,
+  ICON_CIRCLE: 40,
+  ICON_SIZE: 20,
+  OUTER_RING: 80,
+  STATIC_RING: 70,
+  INNER_CIRCLE: 56,
+  MIC_ICON_SIZE: 26,
+  SIDE_SPACING: 4,
+  BASE_MARGIN_TOP: 131,
+  SHADOW_RADIUS: 15,
+} as const;
+
+const ANIMATION_CONFIG = {
+  PULSE: {
+    DURATION: 1600,
+    EASING: 'ease-out' as const,
+    ITERATION: 'infinite' as const,
+  },
+  SCALE: {
+    TO_VALUE: 1.05,
+    FROM_VALUE: 1,
+    DURATION: 800,
+  },
+} as const;
+
+const SHADOW_CONFIG = {
+  OFFSET: { width: 0, height: 0 },
+  OPACITY: 0.32,
+  ELEVATION: 15,
+} as const;
+
+const MARGIN_TOP_CONFIG = {
+  MIN_MULTIPLIER: 0.65,
+  BASE_MULTIPLIER: 1.4,
+  SCALE_FACTOR: 0.4,
+  ADDITIONAL_OFFSET: 10,
+} as const;
+
+const DEFAULT_TEXT_SIZE: TextSizeType = 'Medium';
+
+const CONVERSATION_ACTIVE_STATUSES: VoiceStatus[] = ['listening', 'speaking', 'connecting'];
+const PERMISSION_DENIED_STATUSES: PermissionStatus[] = ['undetermined', 'denied'];
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+const getDeviceSize = (screenWidth: number): DeviceSize => {
+  if (screenWidth < SCREEN_SIZE_BREAKPOINTS.SMALL_MAX) return 'small';
+  if (screenWidth > SCREEN_SIZE_BREAKPOINTS.LARGE_MIN) return 'large';
+  return 'medium';
 };
 
-export default function VoiceActions({ 
-  status, 
-  permissionStatus, 
-  microphonePermission, 
-  onMicToggle,
-  textSize = 'Medium',
-  getFontSize 
-}: Props) {
-  const [active, setActive] = useState<'comments' | 'mic' | 'settings' | null>(null);
-  const router = useRouter();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const scale = useRef(new Animated.Value(1)).current;
+const calculateFinalMultiplier = (
+  textSize: TextSizeType,
+  deviceSize: DeviceSize
+): number => {
+  const textMultiplier = TEXT_SIZE_MULTIPLIERS[textSize];
+  const deviceMultiplier = DEVICE_SIZE_MULTIPLIERS[deviceSize];
+  return textMultiplier * deviceMultiplier;
+};
 
-  // 🚀 NEW: Disable navigation when conversation is active
-  const isConversationActive = status === 'listening' || status === 'speaking' || status === 'connecting';
+const calculateMarginTop = (finalMultiplier: number): number => {
+  const baseCalculation =
+    BASE_SIZES.BASE_MARGIN_TOP *
+    Math.max(
+      MARGIN_TOP_CONFIG.MIN_MULTIPLIER,
+      MARGIN_TOP_CONFIG.BASE_MULTIPLIER - finalMultiplier * MARGIN_TOP_CONFIG.SCALE_FACTOR
+    );
+  return Math.round(baseCalculation) + MARGIN_TOP_CONFIG.ADDITIONAL_OFFSET;
+};
 
-  // Device size detection
-  const screenWidth = Dimensions.get('window').width;
-  const deviceSize = useMemo(() => {
-    if (screenWidth < 375) return 'small';
-    if (screenWidth > 414) return 'large';
-    return 'medium';
-  }, [screenWidth]);
+const calculateDynamicSizes = (
+  textSize: TextSizeType,
+  deviceSize: DeviceSize
+): DynamicSizes => {
+  const finalMultiplier = calculateFinalMultiplier(textSize, deviceSize);
 
-  // Dynamic sizing calculation
-  const dynamicSizes = useMemo(() => {
-    const textMultipliers = {
-      Small: 0.875,
-      Medium: 1.0,
-      Large: 1.125,
-    };
+  return {
+    wrapperWidth: Math.round(BASE_SIZES.WRAPPER_WIDTH * finalMultiplier),
+    wrapperHeight: Math.round(BASE_SIZES.WRAPPER_HEIGHT * finalMultiplier),
+    borderRadius: Math.round(BASE_SIZES.BORDER_RADIUS * finalMultiplier),
+    iconCircle: Math.round(BASE_SIZES.ICON_CIRCLE * finalMultiplier),
+    iconSize: Math.round(BASE_SIZES.ICON_SIZE * finalMultiplier),
+    outerRing: Math.round(BASE_SIZES.OUTER_RING * finalMultiplier),
+    staticRing: Math.round(BASE_SIZES.STATIC_RING * finalMultiplier),
+    innerCircle: Math.round(BASE_SIZES.INNER_CIRCLE * finalMultiplier),
+    micIconSize: Math.round(BASE_SIZES.MIC_ICON_SIZE * finalMultiplier),
+    outerRingSize: BASE_SIZES.OUTER_RING * finalMultiplier,
+    staticRingSize: BASE_SIZES.STATIC_RING * finalMultiplier,
+    sideSpacing: Math.round(BASE_SIZES.SIDE_SPACING * finalMultiplier),
+    marginTop: calculateMarginTop(finalMultiplier),
+    shadowRadius: Math.round(BASE_SIZES.SHADOW_RADIUS * finalMultiplier),
+  };
+};
 
-    const deviceMultipliers = {
-      small: 0.85,
-      medium: 1.0,
-      large: 1.15,
-    };
-
-    const textMultiplier = textMultipliers[textSize];
-    const deviceMultiplier = deviceMultipliers[deviceSize];
-    const finalMultiplier = textMultiplier * deviceMultiplier;
-
-    return {
-      wrapperWidth: Math.round(262 * finalMultiplier),
-      wrapperHeight: Math.round(48 * finalMultiplier),
-      borderRadius: Math.round(24 * finalMultiplier),
-      iconCircle: Math.round(40 * finalMultiplier),
-      iconSize: Math.round(20 * finalMultiplier),
-      outerRing: Math.round(80 * finalMultiplier),
-      staticRing: Math.round(70 * finalMultiplier),
-      innerCircle: Math.round(56 * finalMultiplier),
-      micIconSize: Math.round(26 * finalMultiplier),
-      outerRingSize: 80 * finalMultiplier,
-      staticRingSize: 70 * finalMultiplier,
-      sideSpacing: Math.round(4 * finalMultiplier),
-      marginTop: Math.round(131 * Math.max(0.65, 1.4 - finalMultiplier * 0.4)),
-      shadowRadius: Math.round(15 * finalMultiplier),
-    };
-  }, [textSize, deviceSize]);
-
-  // Dynamic styles
-  const dynamicStyles = useMemo(() => StyleSheet.create({
+const createDynamicStyles = (sizes: DynamicSizes) =>
+  StyleSheet.create({
     wrapper: {
       alignItems: 'center',
-      marginTop: dynamicSizes.marginTop,
+      marginTop: sizes.marginTop,
     },
     iconRow: {
-      width: dynamicSizes.wrapperWidth,
-      height: dynamicSizes.wrapperHeight,
-      backgroundColor: '#FFFFFF',
-      borderRadius: dynamicSizes.borderRadius,
+      width: sizes.wrapperWidth,
+      height: sizes.wrapperHeight,
+      backgroundColor: COLORS.BACKGROUND,
+      borderRadius: sizes.borderRadius,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
-      shadowColor: '#4F46E5',
-      shadowOffset: {
-        width: 0,
-        height: 0,
-      },
-      shadowOpacity: 0.32,
-      shadowRadius: dynamicSizes.shadowRadius,
-      elevation: 15,
+      shadowColor: COLORS.PRIMARY,
+      shadowOffset: SHADOW_CONFIG.OFFSET,
+      shadowOpacity: SHADOW_CONFIG.OPACITY,
+      shadowRadius: sizes.shadowRadius,
+      elevation: SHADOW_CONFIG.ELEVATION,
     },
     iconCircle: {
-      width: dynamicSizes.iconCircle,
-      height: dynamicSizes.iconCircle,
+      width: sizes.iconCircle,
+      height: sizes.iconCircle,
       borderRadius: 9999,
-      backgroundColor: '#4F46E5',
+      backgroundColor: COLORS.PRIMARY,
       alignItems: 'center',
       justifyContent: 'center',
       position: 'absolute',
       aspectRatio: 1,
     },
-    // 🚀 NEW: Style for disabled state
     iconCircleDisabled: {
       opacity: 1,
     },
     chatIcon: {
-      left: dynamicSizes.sideSpacing,
+      left: sizes.sideSpacing,
     },
     settingsIcon: {
-      right: dynamicSizes.sideSpacing,
+      right: sizes.sideSpacing,
     },
     outerWaveRing: {
       position: 'absolute',
-      width: dynamicSizes.outerRingSize,
-      height: dynamicSizes.outerRingSize,
-      borderRadius: dynamicSizes.outerRingSize / 2,
-      backgroundColor: '#4F46E51A',
+      width: sizes.outerRingSize,
+      height: sizes.outerRingSize,
+      borderRadius: sizes.outerRingSize / 2,
+      backgroundColor: COLORS.PRIMARY_TRANSPARENT,
       aspectRatio: 1,
     },
     staticRing: {
       position: 'absolute',
       left: '50%',
       top: '50%',
-      width: dynamicSizes.staticRingSize,
-      height: dynamicSizes.staticRingSize,
+      width: sizes.staticRingSize,
+      height: sizes.staticRingSize,
       transform: [
-        { translateX: -dynamicSizes.staticRingSize / 2 },
-        { translateY: -dynamicSizes.staticRingSize / 2 }
+        { translateX: -sizes.staticRingSize / 2 },
+        { translateY: -sizes.staticRingSize / 2 },
       ],
-      borderRadius: dynamicSizes.staticRingSize / 2,
-      backgroundColor: '#4F46E51A',
+      borderRadius: sizes.staticRingSize / 2,
+      backgroundColor: COLORS.PRIMARY_TRANSPARENT,
       alignItems: 'center',
       justifyContent: 'center',
       aspectRatio: 1,
     },
     blueCircle: {
-      width: dynamicSizes.innerCircle,
-      height: dynamicSizes.innerCircle,
+      width: sizes.innerCircle,
+      height: sizes.innerCircle,
       borderRadius: 9999,
-      backgroundColor: '#4F46E5',
+      backgroundColor: COLORS.PRIMARY,
       alignItems: 'center',
       justifyContent: 'center',
       aspectRatio: 1,
     },
     micTouchArea: {
-      width: dynamicSizes.innerCircle,
-      height: dynamicSizes.innerCircle,
+      width: sizes.innerCircle,
+      height: sizes.innerCircle,
       borderRadius: 9999,
       alignItems: 'center',
       justifyContent: 'center',
       aspectRatio: 1,
     },
-  }), [dynamicSizes]);
+  });
 
-  const handleCommentsPress = () => {
-    // 🚀 NEW: Only navigate if conversation is not active
-    if (!isConversationActive) {
+const isConversationActive = (status: VoiceStatus): boolean => {
+  return CONVERSATION_ACTIVE_STATUSES.includes(status);
+};
+
+const isMicrophoneDisabled = (permissionStatus?: PermissionStatus): boolean => {
+  return (
+    permissionStatus !== undefined &&
+    PERMISSION_DENIED_STATUSES.includes(permissionStatus)
+  );
+};
+
+const createScaleAnimation = (scale: Animated.Value): Animated.CompositeAnimation => {
+  return Animated.loop(
+    Animated.sequence([
+      Animated.timing(scale, {
+        toValue: ANIMATION_CONFIG.SCALE.TO_VALUE,
+        duration: ANIMATION_CONFIG.SCALE.DURATION,
+        easing: Easing.out(Easing.circle),
+        useNativeDriver: true,
+      }),
+      Animated.timing(scale, {
+        toValue: ANIMATION_CONFIG.SCALE.FROM_VALUE,
+        duration: ANIMATION_CONFIG.SCALE.DURATION,
+        easing: Easing.in(Easing.circle),
+        useNativeDriver: true,
+      }),
+    ])
+  );
+};
+
+// ============================================================================
+// Component
+// ============================================================================
+
+export default function VoiceActions({
+  status,
+  permissionStatus,
+  microphonePermission,
+  onMicToggle,
+  textSize = DEFAULT_TEXT_SIZE,
+  getFontSize,
+}: VoiceActionsProps) {
+  const [active, setActive] = useState<ActiveButton>(null);
+  const router = useRouter();
+  const colorScheme = useColorScheme();
+  const scale = useRef(new Animated.Value(ANIMATION_CONFIG.SCALE.FROM_VALUE)).current;
+
+  const conversationActive = useMemo(
+    () => isConversationActive(status),
+    [status]
+  );
+
+  const screenWidth = Dimensions.get('window').width;
+  const deviceSize = useMemo(() => getDeviceSize(screenWidth), [screenWidth]);
+
+  const dynamicSizes = useMemo(
+    () => calculateDynamicSizes(textSize, deviceSize),
+    [textSize, deviceSize]
+  );
+
+  const dynamicStyles = useMemo(
+    () => createDynamicStyles(dynamicSizes),
+    [dynamicSizes]
+  );
+
+  const isMicOff = useMemo(
+    () => isMicrophoneDisabled(permissionStatus),
+    [permissionStatus]
+  );
+
+  const handleCommentsPress = useCallback(() => {
+    if (!conversationActive) {
       setActive('comments');
       router.push('/history');
     }
-  };
+  }, [conversationActive, router]);
 
-  const handleMicToggle = () => {
+  const handleMicToggle = useCallback(() => {
     setActive('mic');
     onMicToggle();
-  };
+  }, [onMicToggle]);
 
-  const handleSettingsPress = () => {
-    // 🚀 NEW: Only navigate if conversation is not active
-    if (!isConversationActive) {
+  const handleSettingsPress = useCallback(() => {
+    if (!conversationActive) {
       setActive('settings');
       router.push('/settings');
     }
-  };
-
-  const isMicOff = permissionStatus === 'undetermined' || permissionStatus === 'denied';
-  const AnimatedRing = isMicOff ? Animatable.View : View;
+  }, [conversationActive, router]);
 
   useEffect(() => {
     if (!isMicOff) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scale, {
-          toValue: 1.05,
-          duration: 800,
-          easing: Easing.out(Easing.circle),
-          useNativeDriver: true,
-        }),
-        Animated.timing(scale, {
-          toValue: 1,
-          duration: 800,
-          easing: Easing.in(Easing.circle),
-          useNativeDriver: true,
-        }),
-      ])
-    );
+
+    const loop = createScaleAnimation(scale);
     loop.start();
+
     return () => loop.stop();
-  }, [isMicOff]);
+  }, [isMicOff, scale]);
+
+  const AnimatedRing = isMicOff ? Animatable.View : View;
 
   return (
     <View style={dynamicStyles.wrapper}>
       <View style={dynamicStyles.iconRow}>
-        {/* Chat Icon - 🚀 Disabled when conversation is active */}
-        <TouchableOpacity 
-          onPress={handleCommentsPress} 
+        {/* Chat Icon - Disabled when conversation is active */}
+        <TouchableOpacity
+          onPress={handleCommentsPress}
           style={[
-            dynamicStyles.iconCircle, 
+            dynamicStyles.iconCircle,
             dynamicStyles.chatIcon,
-            isConversationActive && dynamicStyles.iconCircleDisabled // 🚀 NEW
+            conversationActive && dynamicStyles.iconCircleDisabled,
           ]}
-          disabled={isConversationActive} // 🚀 NEW
+          disabled={conversationActive}
         >
           <Ionicons
             name={active === 'comments' ? 'chatbubble-ellipses' : 'chatbubble-outline'}
             size={dynamicSizes.iconSize}
-            color="white"
+            color={COLORS.ICON}
           />
         </TouchableOpacity>
 
@@ -232,37 +382,37 @@ export default function VoiceActions({
         <View style={dynamicStyles.staticRing}>
           <AnimatedRing
             animation={isMicOff ? 'pulse' : undefined}
-            iterationCount="infinite"
-            duration={1600}
-            easing="ease-out"
+            iterationCount={ANIMATION_CONFIG.PULSE.ITERATION}
+            duration={ANIMATION_CONFIG.PULSE.DURATION}
+            easing={ANIMATION_CONFIG.PULSE.EASING}
             style={dynamicStyles.outerWaveRing}
           />
-          
+
           <View style={dynamicStyles.blueCircle}>
             <TouchableOpacity onPress={handleMicToggle} style={dynamicStyles.micTouchArea}>
               <Ionicons
                 name={permissionStatus === 'granted' ? 'mic-outline' : 'mic-off-outline'}
                 size={dynamicSizes.micIconSize}
-                color="white"
+                color={COLORS.ICON}
               />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Settings Icon - 🚀 Disabled when conversation is active */}
-        <TouchableOpacity 
-          onPress={handleSettingsPress} 
+        {/* Settings Icon - Disabled when conversation is active */}
+        <TouchableOpacity
+          onPress={handleSettingsPress}
           style={[
-            dynamicStyles.iconCircle, 
+            dynamicStyles.iconCircle,
             dynamicStyles.settingsIcon,
-            isConversationActive && dynamicStyles.iconCircleDisabled // 🚀 NEW
+            conversationActive && dynamicStyles.iconCircleDisabled,
           ]}
-          disabled={isConversationActive} // 🚀 NEW
+          disabled={conversationActive}
         >
           <Ionicons
             name={active === 'settings' ? 'settings' : 'settings-outline'}
             size={dynamicSizes.iconSize}
-            color="white"
+            color={COLORS.ICON}
           />
         </TouchableOpacity>
       </View>

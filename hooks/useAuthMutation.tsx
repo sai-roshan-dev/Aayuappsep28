@@ -2,6 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import axios, { AxiosError } from "axios";
 import { API_ENDPOINTS } from "../config/api";
+import { logger } from '@/utils/logger';
 
 type AuthParams = {
   phoneNumber: string; // Should be full phone number with country code (e.g., "+916305517488")
@@ -16,7 +17,7 @@ type AuthMode = "login" | "register";
 export function useAuthMutation(mode: AuthMode) {
   return useMutation({
     mutationFn: async (params: AuthParams) => {
-      console.log(params, 'check params')
+  logger.debug(params, 'check params')
       let data = {}
       if(mode === "login"){
          data = {
@@ -52,7 +53,7 @@ type OTPParams = {
 export function useOTPAuthMutation(mode: AuthMode) {
   return useMutation({
     mutationFn: async (params: OTPParams) => {
-      console.log('OTP Verification Params:', {
+      logger.debug('OTP Verification Params:', {
         phone_number: params.phone_number,
         otp_code: params.otp_code
       });
@@ -64,10 +65,10 @@ export function useOTPAuthMutation(mode: AuthMode) {
       return response.data; 
     },
     onSuccess: (data) => {
-      console.log('OTP verification successful:', data);
+      logger.debug('OTP verification successful:', data);
     },
     onError: (error: AxiosError) => {
-      console.error('OTP verification error:', error.response?.data || error.message);
+      logger.error('OTP verification error:', error.response?.data || error.message);
     },
   });
 }

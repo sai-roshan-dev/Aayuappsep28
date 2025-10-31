@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,37 +12,152 @@ import {
   Animated
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useAddChatMessage, useMessages } from '@/hooks/useChatMessages';
-import { formatChatTimestamp } from '@/components/utilities/timestampfomat';
-import { Audio } from 'expo-av';
-import Slider from '@react-native-community/slider';
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
+import { Audio } from 'expo-av';
+import Slider from '@react-native-community/slider';
+import { ThemedText } from '@/components/ThemedText';
+import { useAddChatMessage, useMessages } from '@/hooks/useChatMessages';
+import { formatChatTimestamp } from '@/components/utilities/timestampfomat';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
-import { ThemedText } from '@/components/ThemedText';
+import { logger } from '@/utils/logger';
 
-type MessageType = {
+// Constants
+const MESSAGES_PER_PAGE = 20;
+const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+const API_URL = 'https://bot.swarnaayu.com/user/settings/';
+const TYPING_ANIMATION_DURATION = 300;
+
+// Types
+type TextSizeType = 'Small' | 'Medium' | 'Large';
+
+interface MessageType {
   user_message: string;
   bot_response: string;
   timestamp: string;
   channel: string;
   mode: string;
   audio_url: string | null;
-};
+}
 
-type ChatItem = {
+interface ChatItem {
   type: 'header' | 'message';
   id: string;
   data?: MessageType;
   headerText?: string;
   date?: string;
+}
+
+interface FontSizes {
+  largeTitle: number;
+  title: number;
+  subtitle: number;
+  body: number;
+  caption: number;
+  small: number;
+}
+
+interface AudioPlayerProps {
+  url: string;
+}
+
+interface DateHeaderProps {
+  text: string;
+  textSize: any;
+}
+
+// Font configuration
+const TEXT_SIZE_MULTIPLIERS: Record<TextSizeType, number> = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
 };
 
-const MESSAGES_PER_PAGE = 20;
+const BASE_FONT_SIZES: FontSizes = {
+  largeTitle: 28,
+  title: 24,
+  subtitle: 18,
+  body: 16,
+  caption: 14,
+  small: 12,
+};
+
+const LINE_HEIGHT_RATIOS = {
+  largeTitle: 1.25,
+  title: 1.33,
+  subtitle: 1.33,
+  body: 1.375,
+  caption: 1.29,
+  small: 1.33,
+} as const;
+
+// Utility functions
+const calculateFontSizes = (textSize: TextSizeType): FontSizes => {
+  const multiplier = TEXT_SIZE_MULTIPLIERS[textSize];
+  
+  return Object.entries(BASE_FONT_SIZES).reduce((acc, [key, value]) => ({
+    ...acc,
+    [key]: Math.round(value * multiplier),
+  }), {} as FontSizes);
+};
+
+const createDynamicStyles = (fontSizes: FontSizes) =>
+  StyleSheet.create({
+    largeTitle: {
+      fontSize: fontSizes.largeTitle,
+      lineHeight: Math.round(fontSizes.largeTitle * LINE_HEIGHT_RATIOS.largeTitle),
+    },
+    title: {
+      fontSize: fontSizes.title,
+      lineHeight: Math.round(fontSizes.title * LINE_HEIGHT_RATIOS.title),
+    },
+    subtitle: {
+      fontSize: fontSizes.subtitle,
+      lineHeight: Math.round(fontSizes.subtitle * LINE_HEIGHT_RATIOS.subtitle),
+    },
+    body: {
+      fontSize: fontSizes.body,
+      lineHeight: Math.round(fontSizes.body * LINE_HEIGHT_RATIOS.body),
+    },
+    caption: {
+      fontSize: fontSizes.caption,
+      lineHeight: Math.round(fontSizes.caption * LINE_HEIGHT_RATIOS.caption),
+    },
+    small: {
+      fontSize: fontSizes.small,
+      lineHeight: Math.round(fontSizes.small * LINE_HEIGHT_RATIOS.small),
+    },
+  });
+
+const formatMillis = (millis: number): string => {
+  const totalSeconds = Math.floor(millis / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+};
+
+const getDateKey = (date: Date): string => {
+  return date.toDateString();
+};
+
+const isValidMessage = (msg: MessageType): boolean => {
+  return !!(
+    msg &&
+    (
+      (
+        msg.user_message &&
+        msg.bot_response &&
+        msg.user_message !== "undefined" &&
+        msg.bot_response !== "undefined"
+      ) ||
+      msg.audio_url
+    )
+  );
+};
 
 // WhatsApp-like animated typing dots component
-const TypingDots = () => {
+const TypingDots = React.memo(() => {
   const dot1 = useRef(new Animated.Value(0.3)).current;
   const dot2 = useRef(new Animated.Value(0.3)).current;
   const dot3 = useRef(new Animated.Value(0.3)).current;
@@ -51,23 +166,25 @@ const TypingDots = () => {
     const animate = () => {
       Animated.sequence([
         Animated.parallel([
-          Animated.timing(dot1, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot2, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot3, { toValue: 0.3, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot1, { toValue: 1, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot2, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot3, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
         ]),
         Animated.parallel([
-          Animated.timing(dot1, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot2, { toValue: 1, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot3, { toValue: 0.3, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot1, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot2, { toValue: 1, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot3, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
         ]),
         Animated.parallel([
-          Animated.timing(dot1, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot2, { toValue: 0.3, duration: 300, useNativeDriver: true }),
-          Animated.timing(dot3, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot1, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot2, { toValue: 0.3, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
+          Animated.timing(dot3, { toValue: 1, duration: TYPING_ANIMATION_DURATION, useNativeDriver: true }),
         ]),
       ]).start(() => animate());
     };
+    
     animate();
+    
     return () => {
       dot1.stopAnimation();
       dot2.stopAnimation();
@@ -78,103 +195,56 @@ const TypingDots = () => {
   return (
     <View style={styles.dotsContainer}>
       <Animated.View style={[styles.dot, { opacity: dot1 }]} />
-      <Animated.View style={[styles.dot, { opacity: dot2, marginHorizontal: 4 }]} />
+      <Animated.View style={[styles.dot, styles.dotSpacing, { opacity: dot2 }]} />
       <Animated.View style={[styles.dot, { opacity: dot3 }]} />
     </View>
   );
-};
+});
+
+TypingDots.displayName = 'TypingDots';
 
 // Date Header Component
-const DateHeader = ({ text, textSize }: { text: string; textSize: any }) => (
+const DateHeader = React.memo(({ text, textSize }: DateHeaderProps) => (
   <View style={styles.dateHeaderContainer}>
     <View style={styles.dateHeaderBubble}>
       <Text style={[styles.dateHeaderText, textSize.caption]}>{text}</Text>
     </View>
   </View>
-);
+));
+
+DateHeader.displayName = 'DateHeader';
 
 const ChatScreen = () => {
+  const router = useRouter();
+  const { t, language } = useLanguage();
+  const { textSize } = useTextSize();
+  const flatListRef = useRef<FlatList<ChatItem>>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
+
   const [newMessage, setNewMessage] = useState('');
   const [page, setPage] = useState(1);
   const [chatItems, setChatItems] = useState<ChatItem[]>([]);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [userTimezone, setUserTimezone] = useState<string>('Asia/Kolkata');
-  const flatListRef = useRef<FlatList<ChatItem>>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
-  const router = useRouter();
-  const { t, language } = useLanguage();
-  const { textSize } = useTextSize();
+  const [userTimezone, setUserTimezone] = useState<string>(DEFAULT_TIMEZONE);
 
   const { data: chatMessages, isLoading } = useMessages();
   const { mutate: addMessage } = useAddChatMessage();
 
-  // Dynamic font calculation system
-  const fontSizes = useMemo(() => {
-    const multipliers = {
-      Small: 0.875,
-      Medium: 1.0,
-      Large: 1.125,
-    };
-    
-    const multiplier = multipliers[textSize];
-    
-    const baseSizes = {
-      largeTitle: 28,
-      title: 24,
-      subtitle: 18,
-      body: 16,
-      caption: 14,
-      small: 12,
-    };
-    
-    return {
-      largeTitle: Math.round(baseSizes.largeTitle * multiplier),
-      title: Math.round(baseSizes.title * multiplier),
-      subtitle: Math.round(baseSizes.subtitle * multiplier),
-      body: Math.round(baseSizes.body * multiplier),
-      caption: Math.round(baseSizes.caption * multiplier),
-      small: Math.round(baseSizes.small * multiplier),
-    };
-  }, [textSize]);
+  // Memoized values
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+  const dynamicStyles = useMemo(() => createDynamicStyles(fontSizes), [fontSizes]);
 
-  // Dynamic styles with line heights
-  const dynamicStyles = useMemo(() => StyleSheet.create({
-    largeTitle: {
-      fontSize: fontSizes.largeTitle,
-      lineHeight: Math.round(fontSizes.largeTitle * 1.25),
-    },
-    title: {
-      fontSize: fontSizes.title,
-      lineHeight: Math.round(fontSizes.title * 1.33),
-    },
-    subtitle: {
-      fontSize: fontSizes.subtitle,
-      lineHeight: Math.round(fontSizes.subtitle * 1.33),
-    },
-    body: {
-      fontSize: fontSizes.body,
-      lineHeight: Math.round(fontSizes.body * 1.375),
-    },
-    caption: {
-      fontSize: fontSizes.caption,
-      lineHeight: Math.round(fontSizes.caption * 1.29),
-    },
-    small: {
-      fontSize: fontSizes.small,
-      lineHeight: Math.round(fontSizes.small * 1.33),
-    },
-  }), [fontSizes]);
-
-  // Fetch user timezone from settings API
-  const fetchSettings = async () => {
+  // Fetch user timezone
+  const fetchSettings = useCallback(async () => {
     try {
       const token = await SecureStore.getItemAsync('token');
+      
       if (!token) {
-        console.log('Authentication token not found, using default timezone');
+        logger.debug('Authentication token not found, using default timezone');
         return;
       }
 
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+      const response = await fetch(API_URL, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -187,23 +257,23 @@ const ChatScreen = () => {
       }
 
       const data = await response.json();
-      console.log('API settings:', data);
+      logger.debug('API settings:', data);
       
       if (data.time_zone) {
         setUserTimezone(data.time_zone);
-        console.log('Timezone updated to:', data.time_zone);
+        logger.debug('Timezone updated to:', data.time_zone);
       }
     } catch (error) {
-      console.error('Failed to fetch user timezone:', error);
+      logger.error('Failed to fetch user timezone:', error);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchSettings();
-  }, []);
+  }, [fetchSettings]);
 
   // Helper function to convert timestamp to user's timezone
-  const convertToUserTimezone = (timestamp: string): Date => {
+  const convertToUserTimezone = useCallback((timestamp: string): Date => {
     if (!userTimezone) {
       return new Date(timestamp);
     }
@@ -235,15 +305,14 @@ const ChatScreen = () => {
       console.error('Error converting timezone:', error);
       return new Date(timestamp);
     }
-  };
+  }, [userTimezone]);
 
   // Function to format date for headers
-  const formatDateHeader = (date: Date): string => {
+  const formatDateHeader = useCallback((date: Date): string => {
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
 
-    // Reset hours for comparison
     const dateOnly = new Date(date);
     dateOnly.setHours(0, 0, 0, 0);
     
@@ -258,44 +327,25 @@ const ChatScreen = () => {
     } else if (dateOnly.getTime() === yesterdayOnly.getTime()) {
       return t('yesterday');
     } else {
-      // Format as "23 December 2024" style
       const day = date.getDate();
       const month = t(`monthNames.${date.getMonth()}`);
       const year = date.getFullYear();
       return `${day} ${month} ${year}`;
     }
-  };
+  }, [t]);
 
-  // Function to get date key for grouping
-  const getDateKey = (date: Date): string => {
-    return date.toDateString(); // Returns format like "Mon Dec 23 2024"
-  };
-
-  // Group messages by date and create chat items in chronological order
+  // Group messages by date and create chat items
   useEffect(() => {
     if (!Array.isArray(chatMessages)) return;
 
-    const validMessages = chatMessages.filter(msg =>
-      msg &&
-      (
-        (
-          msg.user_message &&
-          msg.bot_response &&
-          msg.user_message !== "undefined" &&
-          msg.bot_response !== "undefined"
-        )
-        ||
-        msg.audio_url
-      )
-    );
+    const validMessages = chatMessages.filter(isValidMessage);
 
-    // Sort in chronological order (oldest first)
     const sorted = [...validMessages].sort(
       (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
       
     const totalToShow = page * MESSAGES_PER_PAGE;
-    const sliced = sorted.slice(-totalToShow); // Take from the end to show newest messages
+    const sliced = sorted.slice(-totalToShow);
 
     const optimisticMessages = chatMessages.filter((msg) =>
       msg.bot_response === "Typing..."
@@ -308,7 +358,6 @@ const ChatScreen = () => {
       ),
     ];
 
-    // Group messages by date
     const grouped: { [key: string]: MessageType[] } = {};
     const dateOrder: string[] = [];
 
@@ -323,10 +372,8 @@ const ChatScreen = () => {
       grouped[dateKey].push(message);
     });
 
-    // Sort dateOrder chronologically (oldest first)
     dateOrder.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
 
-    // Create chat items with headers and messages in chronological order
     const items: ChatItem[] = [];
     
     dateOrder.forEach((dateKey) => {
@@ -334,7 +381,6 @@ const ChatScreen = () => {
       const firstMessageDate = convertToUserTimezone(messages[0].timestamp);
       const headerText = formatDateHeader(firstMessageDate);
       
-      // Add date header
       items.push({
         type: 'header',
         id: `header-${dateKey}`,
@@ -342,7 +388,6 @@ const ChatScreen = () => {
         date: dateKey,
       });
 
-      // Add messages for this date in chronological order
       messages.forEach((message, index) => {
         items.push({
           type: 'message',
@@ -354,15 +399,134 @@ const ChatScreen = () => {
 
     setChatItems(items);
     setIsLoadingMore(false);
-  }, [chatMessages, page, userTimezone, t]);
+  }, [chatMessages, page, convertToUserTimezone, formatDateHeader]);
 
-  const handleSend = () => {
+  const handleSend = useCallback(() => {
     if (newMessage.trim() === '') return;
     addMessage(newMessage);
     setNewMessage('');
-  };
+  }, [newMessage, addMessage]);
 
-  const renderChatItem = ({ item }: { item: ChatItem }) => {
+  const handleEndReached = useCallback(() => {
+    if (chatMessages && page * MESSAGES_PER_PAGE < chatMessages.length) {
+      setPage(prev => prev + 1);
+      setIsLoadingMore(true);
+    }
+  }, [chatMessages, page]);
+
+  const handleContentSizeChange = useCallback(() => {
+    if (flatListRef.current && chatItems.length > 0) {
+      flatListRef.current.scrollToEnd({ animated: true });
+    }
+  }, [chatItems.length]);
+
+  // AudioPlayer component
+  const AudioPlayer = React.memo(({ url }: AudioPlayerProps) => {
+    const [sound, setSound] = useState<Audio.Sound | null>(null);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [duration, setDuration] = useState(0);
+    const [position, setPosition] = useState(0);
+    const [isSeeking, setIsSeeking] = useState(false);
+    const [shouldPlayAfterSeek, setShouldPlayAfterSeek] = useState(false);
+
+    const onPlaybackStatusUpdate = useCallback((status: any) => {
+      if (!status.isLoaded) return;
+      if (!isSeeking) setPosition(status.positionMillis);
+      setDuration(status.durationMillis);
+      setIsPlaying(status.isPlaying);
+    }, [isSeeking]);
+
+    const loadSound = useCallback(async () => {
+      if (sound) return;
+      const { sound: newSound, status } = await Audio.Sound.createAsync(
+        { uri: url },
+        {},
+        onPlaybackStatusUpdate
+      );
+      setSound(newSound);
+      soundRef.current = newSound;
+      if (status.isLoaded) {
+        setDuration(status.durationMillis || 0);
+        setPosition(status.positionMillis || 0);
+      }
+    }, [sound, url, onPlaybackStatusUpdate]);
+
+    const togglePlayPause = useCallback(async () => {
+      await loadSound();
+      const currentSound = sound;
+      if (!currentSound) return;
+
+      const status: any = await currentSound.getStatusAsync();
+      if (status.isLoaded && status.isPlaying) {
+        await currentSound.pauseAsync();
+      } else if (status.isLoaded) {
+        await currentSound.playAsync();
+      }
+    }, [sound, loadSound]);
+
+    const onSeekSliderValueChange = useCallback((value: number) => {
+      setIsSeeking(true);
+      setPosition(value);
+    }, []);
+
+    const onSeekSliderSlidingComplete = useCallback(async (value: number) => {
+      if (sound) {
+        await sound.setPositionAsync(value);
+        setIsSeeking(false);
+        if (shouldPlayAfterSeek) {
+          await sound.playAsync();
+        }
+      }
+    }, [sound, shouldPlayAfterSeek]);
+
+    const handleSlidingStart = useCallback(() => {
+      setShouldPlayAfterSeek(isPlaying);
+      if (isPlaying && sound) sound.pauseAsync();
+    }, [isPlaying, sound]);
+
+    useEffect(() => {
+      loadSound();
+      return () => {
+        if (soundRef.current) {
+          soundRef.current.stopAsync();
+          soundRef.current.unloadAsync();
+        }
+      };
+    }, [loadSound]);
+
+    return (
+      <View style={styles.audioPlayerContainer}>
+        <TouchableOpacity onPress={togglePlayPause} style={styles.audioControlButton}>
+          <Ionicons name={isPlaying ? 'pause' : 'play'} size={20} color="#007AFF" style={styles.audioIcon} />
+          <ThemedText style={[styles.audioButtonText, dynamicStyles.caption]}>
+            {isPlaying ? t('pause') : t('play_audio')}
+          </ThemedText>
+        </TouchableOpacity>
+        
+        <Slider
+          style={styles.audioSlider}
+          minimumValue={0}
+          maximumValue={duration}
+          value={position}
+          onValueChange={onSeekSliderValueChange}
+          onSlidingStart={handleSlidingStart}
+          onSlidingComplete={onSeekSliderSlidingComplete}
+          minimumTrackTintColor="#007AFF"
+          maximumTrackTintColor="#ccc"
+          thumbTintColor="#007AFF"
+        />
+        
+        <View style={styles.audioTimeContainer}>
+          <Text style={[styles.audioTimeText, dynamicStyles.small]}>{formatMillis(position)}</Text>
+          <Text style={[styles.audioTimeText, dynamicStyles.small]}>{formatMillis(duration)}</Text>
+        </View>
+      </View>
+    );
+  });
+
+  AudioPlayer.displayName = 'AudioPlayer';
+
+  const renderChatItem = useCallback(({ item }: { item: ChatItem }) => {
     if (item.type === 'header') {
       return <DateHeader text={item.headerText || ''} textSize={dynamicStyles} />;
     }
@@ -371,24 +535,24 @@ const ChatScreen = () => {
       const message = item.data;
       if (!message.user_message && !message.audio_url) return null;
       
-      // Convert timestamp to user's timezone before formatting
       const timezoneAdjustedDate = convertToUserTimezone(message.timestamp);
       
       return (
         <View style={styles.messagePairContainer}>
-          {/* User Message or Audio */}
           <View style={[styles.messageContainer, styles.myMessageContainer]}>
             <View style={[styles.messageBubble, styles.myMessageBubble]}>
               <View style={styles.messageHeader}>
                 {message.audio_url ? (
                   <AudioPlayer url={message.audio_url} />
                 ) : (
-                  <ThemedText style={[styles.messageText, dynamicStyles.body]}>{message.user_message}</ThemedText>
+                  <ThemedText style={[styles.messageText, dynamicStyles.body]}>
+                    {message.user_message}
+                  </ThemedText>
                 )}
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <View style={styles.timestampContainer}>
                 {message.channel === 'whatsapp' && (
-                  <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={{ marginRight: 4, marginBottom: -2 }} />
+                  <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={styles.channelIcon} />
                 )}
                 <Text style={[styles.timestamp, styles.myTimestamp, dynamicStyles.small]}>
                   {formatChatTimestamp(timezoneAdjustedDate, t, language)}
@@ -397,7 +561,6 @@ const ChatScreen = () => {
             </View>
           </View>
 
-          {/* Bot Response */}
           {message.bot_response && (
             <View style={[styles.messageContainer, styles.otherMessageContainer]}>
               <View style={[styles.messageBubble, styles.otherMessageBubble]}>
@@ -405,13 +568,15 @@ const ChatScreen = () => {
                   {message.bot_response === "Typing..." ? (
                     <TypingDots />
                   ) : (
-                    <ThemedText style={[styles.messageText, dynamicStyles.body]}>{message.bot_response}</ThemedText>
+                    <ThemedText style={[styles.messageText, dynamicStyles.body]}>
+                      {message.bot_response}
+                    </ThemedText>
                   )}
                 </View>
                 {message.bot_response !== "Typing..." && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+                  <View style={styles.timestampContainer}>
                     {message.channel === 'whatsapp' && (
-                      <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={{ marginRight: 4, marginBottom: -2 }} />
+                      <Ionicons name="logo-whatsapp" size={16} color="#0b7d37" style={styles.channelIcon} />
                     )}
                     <Text style={[styles.timestamp, styles.otherTimestamp, dynamicStyles.small]}>
                       {formatChatTimestamp(timezoneAdjustedDate, t, language)}
@@ -426,145 +591,43 @@ const ChatScreen = () => {
     }
 
     return null;
-  };
+  }, [dynamicStyles, convertToUserTimezone, t, language]);
 
-  // AudioPlayer component for playing audio_url
-  const AudioPlayer = ({ url }: { url: string }) => {
-    const [sound, setSound] = useState<Audio.Sound | null>(null);
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [duration, setDuration] = useState(0);
-    const [position, setPosition] = useState(0);
-    const [isSeeking, setIsSeeking] = useState(false);
-    const [shouldPlayAfterSeek, setShouldPlayAfterSeek] = useState(false);
+  const renderListFooter = useCallback(() => {
+    return isLoadingMore ? <ActivityIndicator size="large" style={styles.loadingFooter} /> : null;
+  }, [isLoadingMore]);
 
-    const loadSound = async () => {
-      if (sound) return;
-      const { sound: newSound, status } = await Audio.Sound.createAsync({ uri: url }, {}, onPlaybackStatusUpdate);
-      setSound(newSound);
-      soundRef.current = newSound;
-      if (status.isLoaded) {
-        setDuration(status.durationMillis || 0);
-        setPosition(status.positionMillis || 0);
-      }
-    };
-
-    const onPlaybackStatusUpdate = (status: any) => {
-      if (!status.isLoaded) return;
-      if (!isSeeking) setPosition(status.positionMillis);
-      setDuration(status.durationMillis);
-      setIsPlaying(status.isPlaying);
-    };
-
-    const togglePlayPause = async () => {
-      await loadSound();
-      const currentSound = sound;
-      if (!currentSound) return;
-
-      const status: any = await currentSound.getStatusAsync();
-      if (status.isLoaded && status.isPlaying) {
-        await currentSound.pauseAsync();
-      } else if (status.isLoaded) {
-        await currentSound.playAsync();
-      }
-    };
-
-    const onSeekSliderValueChange = (value: number) => {
-      setIsSeeking(true);
-      setPosition(value);
-    };
-
-    const onSeekSliderSlidingComplete = async (value: number) => {
-      if (sound) {
-        await sound.setPositionAsync(value);
-        setIsSeeking(false);
-        if (shouldPlayAfterSeek) {
-          await sound.playAsync();
-        }
-      }
-    };
-
-    useEffect(() => {
-      loadSound();
-      return () => {
-        if (soundRef.current) {
-          soundRef.current.stopAsync();
-          soundRef.current.unloadAsync();
-        }
-      };
-    }, [url]);
-
-    return (
-      <View style={{ width: '100%' }}>
-        <TouchableOpacity onPress={togglePlayPause} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-          <Ionicons name={isPlaying ? 'pause' : 'play'} size={20} color="#007AFF" style={{ marginRight: 6 }} />
-          <ThemedText style={[{ color: '#007AFF', fontWeight: 'bold' }, dynamicStyles.caption]}>{isPlaying ? t('pause') : t('play_audio')}</ThemedText>
-        </TouchableOpacity>
-        <Slider
-          style={{ width: '100%', height: 20 }}
-          minimumValue={0}
-          maximumValue={duration}
-          value={position}
-          onValueChange={onSeekSliderValueChange}
-          onSlidingStart={() => {
-            setShouldPlayAfterSeek(isPlaying);
-            if (isPlaying && sound) sound.pauseAsync();
-          }}
-          onSlidingComplete={onSeekSliderSlidingComplete}
-          minimumTrackTintColor="#007AFF"
-          maximumTrackTintColor="#ccc"
-          thumbTintColor="#007AFF"
-        />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[{ fontSize: 10 }, dynamicStyles.small]}>{formatMillis(position)}</Text>
-          <Text style={[{ fontSize: 10 }, dynamicStyles.small]}>{formatMillis(duration)}</Text>
-        </View>
-      </View>
-    );
-  };
-
-  function formatMillis(millis: number) {
-    const totalSeconds = Math.floor(millis / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  }
+  const handleBack = useCallback(() => {
+    router.back();
+  }, [router]);
 
   return (
     <View style={styles.container}>
-      {/* Top Navbar */}
       <View style={styles.navbar}>
-        <TouchableOpacity onPress={() => router.back()}> 
-          <Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:0}}/>
+        <TouchableOpacity onPress={handleBack} accessibilityLabel={t('go_back')} accessibilityRole="button">
+          <Ionicons name="chevron-back-outline" size={28} color="#222" style={styles.backIcon} />
         </TouchableOpacity>
-        <ThemedText type="title" style={[styles.navbarTitle, dynamicStyles.title]}>{t('history')}</ThemedText>
-        <View style={{ width: 28 }} />
+        <ThemedText type="title" style={[styles.navbarTitle, dynamicStyles.title]}>
+          {t('history')}
+        </ThemedText>
+        <View style={styles.navbarSpacer} />
       </View>
       
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={styles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      >
         <FlatList
           ref={flatListRef}
           data={chatItems}
           keyExtractor={(item) => item.id}
           renderItem={renderChatItem}
           contentContainerStyle={styles.messagesList}
-          onEndReached={() => {
-            if (chatMessages && page * MESSAGES_PER_PAGE < chatMessages.length) {
-              setPage(prev => prev + 1);
-              setIsLoadingMore(true);
-            }
-          }}
+          onEndReached={handleEndReached}
           onEndReachedThreshold={0.1}
-          ListFooterComponent={
-            isLoadingMore ? <ActivityIndicator size="large" style={{ marginVertical: 8 }} /> : null
-          }
-          onContentSizeChange={() => {
-            if (flatListRef.current && chatItems.length > 0) {
-              flatListRef.current.scrollToEnd({ animated: true });
-            }
-          }}
+          ListFooterComponent={renderListFooter}
+          onContentSizeChange={handleContentSizeChange}
         />
 
         <View style={styles.inputWrapper}>
@@ -580,7 +643,9 @@ const ChatScreen = () => {
             <TouchableOpacity
               style={styles.sendButton}
               onPress={handleSend}
-              disabled={newMessage.trim() === ''}>
+              disabled={newMessage.trim() === ''}
+              activeOpacity={0.7}
+            >
               <Ionicons name="send" size={18} color="white" />
             </TouchableOpacity>
           </View>
@@ -591,7 +656,10 @@ const ChatScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F5F5' },
+  container: {
+    flex: 1,
+    backgroundColor: '#F5F5F5',
+  },
   navbar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -602,15 +670,38 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
+  backIcon: {
+    marginTop: 0,
+  },
   navbarTitle: {
+    flex: 1,
     fontWeight: '700',
     color: '#111',
     textAlign: 'center',
   },
-  messagesList: { paddingHorizontal: 15, paddingBottom: 10 },
-  messageContainer: { marginVertical: 2, flexDirection: 'row' },
-  myMessageContainer: { justifyContent: 'flex-end' },
-  otherMessageContainer: { justifyContent: 'flex-start' },
+  navbarSpacer: {
+    width: 28,
+  },
+  keyboardAvoid: {
+    flex: 1,
+  },
+  messagesList: {
+    paddingHorizontal: 15,
+    paddingBottom: 10,
+  },
+  messagePairContainer: {
+    marginVertical: 8,
+  },
+  messageContainer: {
+    marginVertical: 2,
+    flexDirection: 'row',
+  },
+  myMessageContainer: {
+    justifyContent: 'flex-end',
+  },
+  otherMessageContainer: {
+    justifyContent: 'flex-start',
+  },
   messageBubble: {
     maxWidth: '80%',
     padding: 12,
@@ -618,21 +709,44 @@ const styles = StyleSheet.create({
     marginVertical: 2,
   },
   myMessageBubble: {
-  backgroundColor: 'rgba(79, 70, 229, 0.45)',
-  borderBottomRightRadius: 1,
-}
-,
+    backgroundColor: 'rgba(79, 70, 229, 0.45)',
+    borderBottomRightRadius: 1,
+  },
   otherMessageBubble: {
     backgroundColor: '#fff',
     borderBottomLeftRadius: 1,
   },
-  messageText: { color: '#000' },
-  timestamp: { marginTop: 2 },
-  myTimestamp: { color: '#666', alignSelf: 'flex-end' },
-  otherTimestamp: { color: '#666', alignSelf: 'flex-end' },
+  messageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  messageText: {
+    color: '#000',
+  },
+  timestampContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  timestamp: {
+    marginTop: 2,
+  },
+  myTimestamp: {
+    color: '#666',
+    alignSelf: 'flex-end',
+  },
+  otherTimestamp: {
+    color: '#666',
+    alignSelf: 'flex-end',
+  },
+  channelIcon: {
+    marginRight: 4,
+    marginBottom: -2,
+  },
   inputWrapper: {
-  backgroundColor: '#f0f0f0',
-},
+    backgroundColor: '#f0f0f0',
+  },
   inputContainer: {
     flexDirection: 'row',
     padding: 15,
@@ -656,27 +770,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  messagePairContainer: {
-    marginVertical: 8,
-  },
-  messageHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  channelIcon: {
-    marginRight: 6,
-  },
-  typingContainer: {
-    padding: 10,
-    alignItems: 'flex-start',
-    marginLeft: 10,
-  },
-  typingText: {
-    fontSize: 16,
-    fontStyle: 'italic',
-    color: '#555',
-  },
   dotsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -689,6 +782,9 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 4,
     backgroundColor: '#888',
+  },
+  dotSpacing: {
+    marginHorizontal: 4,
   },
   dateHeaderContainer: {
     alignItems: 'center',
@@ -704,6 +800,35 @@ const styles = StyleSheet.create({
     color: '#666',
     fontWeight: '500',
     textAlign: 'center',
+  },
+  audioPlayerContainer: {
+    width: '100%',
+  },
+  audioControlButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  audioIcon: {
+    marginRight: 6,
+  },
+  audioButtonText: {
+    color: '#007AFF',
+    fontWeight: 'bold',
+  },
+  audioSlider: {
+    width: '100%',
+    height: 20,
+  },
+  audioTimeContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  audioTimeText: {
+    fontSize: 10,
+  },
+  loadingFooter: {
+    marginVertical: 8,
   },
 });
 

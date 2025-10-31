@@ -1,64 +1,84 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
+import { logger } from '@/utils/logger';
 
-// CORRECTED: Added the 'export' keyword here
 export type TextSizeType = 'Small' | 'Medium' | 'Large';
+
+const TEXT_SIZES = ['Small', 'Medium', 'Large'] as const;
 
 interface TextSizeContextType {
   textSize: TextSizeType;
-  setTextSize: (size: TextSizeType) => void;
+  setTextSize: (size: TextSizeType) => Promise<void>;
   getFontSize: () => number;
+}
+
+interface TextSizeProviderProps {
+  children: React.ReactNode;
 }
 
 const TextSizeContext = createContext<TextSizeContextType | undefined>(undefined);
 
-export const TextSizeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const TextSizeProvider: React.FC<TextSizeProviderProps> = ({ children }) => {
   const [textSize, setTextSizeState] = useState<TextSizeType>('Medium');
 
   useEffect(() => {
-    // Load saved text size from secure store
-    const loadTextSize = async () => {
-      try {
-        const savedTextSize = await SecureStore.getItemAsync('text_size');
-        if (savedTextSize && ['Small', 'Medium', 'Large'].includes(savedTextSize)) {
-          setTextSizeState(savedTextSize as TextSizeType);
-        }
-      } catch (error) {
-        console.error('Error loading text size:', error);
-      }
-    };
-    loadTextSize();
+    void loadTextSize();
   }, []);
 
-  const setTextSize = async (size: TextSizeType) => {
-    setTextSizeState(size);
+  const loadTextSize = async (): Promise<void> => {
     try {
-      await SecureStore.setItemAsync('text_size', size);
+      const savedTextSize = await SecureStore.getItemAsync('text_size');
+      if (savedTextSize && TEXT_SIZES.includes(savedTextSize as TextSizeType)) {
+        setTextSizeState(savedTextSize as TextSizeType);
+        logger.debug('Loaded text size:', { size: savedTextSize });
+      }
     } catch (error) {
-      console.error('Error saving text size:', error);
+      logger.error('Error loading text size:', error);
     }
   };
 
-  const getFontSize = () => {
-    switch (textSize) {
-      case 'Small': return 12;
-      case 'Large': return 18;
-      default: return 14;
+  const setTextSize = async (size: TextSizeType): Promise<void> => {
+    if (!TEXT_SIZES.includes(size)) {
+      logger.error('Invalid text size:', { size });
+      throw new Error('Invalid text size');
     }
+
+    try {
+      await SecureStore.setItemAsync('text_size', size);
+      setTextSizeState(size);
+      logger.debug('Text size updated:', { size });
+    } catch (error) {
+      logger.error('Error saving text size:', error);
+      throw new Error('Failed to save text size');
+    }
+  };
+
+  const getFontSize = (): number => {
+    const sizes = {
+      Small: 12,
+      Medium: 14,
+      Large: 18
+    };
+    return sizes[textSize];
+  };
+
+  const contextValue: TextSizeContextType = {
+    textSize,
+    setTextSize,
+    getFontSize
   };
 
   return (
-    <TextSizeContext.Provider value={{ textSize, setTextSize, getFontSize }}>
+    <TextSizeContext.Provider value={contextValue}>
       {children}
     </TextSizeContext.Provider>
   );
 };
 
-export const useTextSize = () => {
+export const useTextSize = (): TextSizeContextType => {
   const context = useContext(TextSizeContext);
   if (context === undefined) {
     throw new Error('useTextSize must be used within a TextSizeProvider');
   }
   return context;
 };
-

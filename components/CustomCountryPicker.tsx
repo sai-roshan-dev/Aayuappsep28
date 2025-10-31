@@ -1,5 +1,16 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, TextInput, Animated, Easing } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import {
+  View,
+  Text,
+  Modal,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+  TextInput,
+  Animated,
+  Easing,
+  ListRenderItemInfo,
+} from 'react-native';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface Country {
@@ -17,6 +28,13 @@ interface CustomCountryPickerProps {
   onSelect: (country: Country) => void;
   selectedCountry?: string;
   paddingTop?: number;
+}
+
+interface AnimatedCountryItemProps {
+  item: Country;
+  isSelected: boolean;
+  onPress: () => void;
+  countryName: string;
 }
 
 const COUNTRIES: Country[] = [
@@ -37,141 +55,237 @@ const COUNTRIES: Country[] = [
   { code: 'TR', callingCode: '+90', nameEn: 'Turkey', nameHi: 'तुर्की', flag: '🇹🇷', cca2: 'TR' },
   { code: 'US', callingCode: '+1', nameEn: 'United States', nameHi: 'संयुक्त राज्य अमेरिका', flag: '🇺🇸', cca2: 'US' },
   { code: 'GB', callingCode: '+44', nameEn: 'United Kingdom', nameHi: 'यूनाइटेड किंगडम', flag: '🇬🇧', cca2: 'GB' },
-];
+] as const;
 
-// Animated Country Item Component
-const AnimatedCountryItem = ({ 
-  item, 
-  isSelected, 
-  onPress, 
-  countryName 
-}: { 
-  item: Country; 
-  isSelected: boolean; 
-  onPress: () => void; 
-  countryName: string;
-}) => {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+const ANIMATION_DURATIONS = {
+  open: 800,
+  close: 350,
+  press: 100,
+  pressRelease: 150,
+} as const;
 
-  const handlePress = () => {
-    Animated.sequence([
-      Animated.timing(scaleAnim, {
-        toValue: 0.96,
-        duration: 100,
-        useNativeDriver: true,
-        easing: Easing.out(Easing.quad),
-      }),
-      Animated.timing(scaleAnim, {
-        toValue: 1,
-        duration: 150,
-        useNativeDriver: true,
-        easing: Easing.out(Easing.cubic),
-      })
-    ]).start(() => onPress());
-  };
+const ANIMATION_EASINGS = {
+  openSlide: Easing.bezier(0.25, 0.46, 0.45, 0.94),
+  openBackdrop: Easing.out(Easing.quad),
+  closeSlide: Easing.bezier(0.4, 0.0, 0.6, 1),
+  closeBackdrop: Easing.in(Easing.quad),
+  pressIn: Easing.out(Easing.quad),
+  pressOut: Easing.out(Easing.cubic),
+} as const;
 
-  return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-      <TouchableOpacity
-        style={[styles.countryItem, isSelected && styles.selectedItem]}
-        onPress={handlePress}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.flag}>{item.flag}</Text>
-        <Text style={styles.callingCode}>{item.callingCode}</Text>
-        <Text style={styles.countryName}>{countryName}</Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
+const ANIMATION_VALUES = {
+  slideStart: 600,
+  slideEnd: 0,
+  backdropStart: 0,
+  backdropEnd: 1,
+  scaleNormal: 1,
+  scalePressed: 0.96,
+} as const;
+
+const DEFAULT_PADDING_TOP = 250;
+const ACTIVE_OPACITY = 0.7;
+
+const COLORS = {
+  modalBackground: 'rgba(0, 0, 0, 0.5)',
+  contentBackground: '#fff',
+  searchBackground: '#f5f5f5',
+  searchBorder: '#ddd',
+  searchText: '#222',
+  placeholderFocused: 'rgba(0, 0, 0, 0.2)',
+  placeholderUnfocused: 'rgba(0, 0, 0, 1)',
+  selectedItemBackground: 'rgba(108, 99, 255, 0.08)',
+} as const;
+
+const AnimatedCountryItem = React.memo(
+  ({ item, isSelected, onPress, countryName }: AnimatedCountryItemProps) => {
+    const scaleAnim = useRef(new Animated.Value(ANIMATION_VALUES.scaleNormal)).current;
+
+    const handlePress = useCallback(() => {
+      Animated.sequence([
+        Animated.timing(scaleAnim, {
+          toValue: ANIMATION_VALUES.scalePressed,
+          duration: ANIMATION_DURATIONS.press,
+          useNativeDriver: true,
+          easing: ANIMATION_EASINGS.pressIn,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: ANIMATION_VALUES.scaleNormal,
+          duration: ANIMATION_DURATIONS.pressRelease,
+          useNativeDriver: true,
+          easing: ANIMATION_EASINGS.pressOut,
+        }),
+      ]).start(() => onPress());
+    }, [scaleAnim, onPress]);
+
+    return (
+      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+        <TouchableOpacity
+          style={[styles.countryItem, isSelected && styles.selectedItem]}
+          onPress={handlePress}
+          activeOpacity={ACTIVE_OPACITY}
+        >
+          <Text style={styles.flag}>{item.flag}</Text>
+          <Text style={styles.callingCode}>{item.callingCode}</Text>
+          <Text style={styles.countryName}>{countryName}</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  }
+);
+
+AnimatedCountryItem.displayName = 'AnimatedCountryItem';
 
 export default function CustomCountryPicker({
   visible,
   onClose,
   onSelect,
   selectedCountry,
-  paddingTop = 250,
+  paddingTop = DEFAULT_PADDING_TOP,
 }: CustomCountryPickerProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { t, language } = useLanguage();
 
-  // Animation refs
-  const slideAnim = useRef(new Animated.Value(600)).current;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(ANIMATION_VALUES.slideStart)).current;
+  const backdropAnim = useRef(new Animated.Value(ANIMATION_VALUES.backdropStart)).current;
 
-  // Trigger animation when visible prop changes
+  const openModal = useCallback(() => {
+    setIsModalVisible(true);
+
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: ANIMATION_VALUES.slideEnd,
+        duration: ANIMATION_DURATIONS.open,
+        useNativeDriver: true,
+        easing: ANIMATION_EASINGS.openSlide,
+      }),
+      Animated.timing(backdropAnim, {
+        toValue: ANIMATION_VALUES.backdropEnd,
+        duration: ANIMATION_DURATIONS.open,
+        useNativeDriver: true,
+        easing: ANIMATION_EASINGS.openBackdrop,
+      }),
+    ]).start();
+  }, [slideAnim, backdropAnim]);
+
+  const closeModal = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: ANIMATION_VALUES.slideStart,
+        duration: ANIMATION_DURATIONS.close,
+        useNativeDriver: true,
+        easing: ANIMATION_EASINGS.closeSlide,
+      }),
+      Animated.timing(backdropAnim, {
+        toValue: ANIMATION_VALUES.backdropStart,
+        duration: ANIMATION_DURATIONS.close,
+        useNativeDriver: true,
+        easing: ANIMATION_EASINGS.closeBackdrop,
+      }),
+    ]).start(() => {
+      setIsModalVisible(false);
+      setSearchQuery('');
+      setIsSearchFocused(false);
+    });
+  }, [slideAnim, backdropAnim]);
+
   useEffect(() => {
     if (visible) {
-      setIsModalVisible(true);
-      
-      // SLOW GRACEFUL RISE - Like reverse gravity, floating upward
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 800, // Slower for graceful, watchable motion
-          useNativeDriver: true,
-          easing: Easing.bezier(0.25, 0.46, 0.45, 0.94), // Gentle ease-out curve
-        }),
-        Animated.timing(backdropAnim, {
-          toValue: 1,
-          duration: 800,
-          useNativeDriver: true,
-          easing: Easing.out(Easing.quad),
-        })
-      ]).start();
+      openModal();
     } else {
-      // Smooth close animation (faster than open)
-      Animated.parallel([
-        Animated.timing(slideAnim, {
-          toValue: 600,
-          duration: 350,
-          useNativeDriver: true,
-          easing: Easing.bezier(0.4, 0.0, 0.6, 1),
-        }),
-        Animated.timing(backdropAnim, {
-          toValue: 0,
-          duration: 350,
-          useNativeDriver: true,
-          easing: Easing.in(Easing.quad),
-        })
-      ]).start(() => {
-        setIsModalVisible(false);
-        setSearchQuery('');
-        setIsSearchFocused(false); // Reset focus state
-      });
+      closeModal();
     }
-  }, [visible, slideAnim, backdropAnim]);
+  }, [visible, openModal, closeModal]);
 
-  const filteredCountries = COUNTRIES.filter((country) => {
-    const query = searchQuery.toLowerCase();
-    const countryName = language === 'Hindi' ? country.nameHi : country.nameEn;
-    return (
-      countryName.toLowerCase().includes(query) ||
-      country.callingCode.includes(query)
-    );
-  });
+  const filteredCountries = useMemo(() => {
+    return COUNTRIES.filter((country) => {
+      const query = searchQuery.toLowerCase();
+      const countryName = language === 'Hindi' ? country.nameHi : country.nameEn;
+      return (
+        countryName.toLowerCase().includes(query) || country.callingCode.includes(query)
+      );
+    });
+  }, [searchQuery, language]);
 
-  const handleSelectCountry = (item: Country) => {
-    onSelect(item);
-    setSearchQuery('');
+  const handleSelectCountry = useCallback(
+    (item: Country) => {
+      onSelect(item);
+      setSearchQuery('');
+      onClose();
+    },
+    [onSelect, onClose]
+  );
+
+  const handleSearchFocus = useCallback(() => {
+    setIsSearchFocused(true);
+  }, []);
+
+  const handleSearchBlur = useCallback(() => {
+    setIsSearchFocused(false);
+  }, []);
+
+  const handleSearchChange = useCallback((text: string) => {
+    setSearchQuery(text);
+  }, []);
+
+  const handleBackdropPress = useCallback(() => {
     onClose();
-  };
+  }, [onClose]);
 
-  const renderCountryItem = ({ item }: { item: Country }) => {
-    const isSelected = selectedCountry === item.callingCode;
-    const countryName = language === 'Hindi' ? item.nameHi : item.nameEn;
-    
-    return (
-      <AnimatedCountryItem
-        item={item}
-        isSelected={isSelected}
-        onPress={() => handleSelectCountry(item)}
-        countryName={countryName}
-      />
-    );
-  };
+  const handleContentPress = useCallback((e: any) => {
+    e.stopPropagation();
+  }, []);
+
+  const renderCountryItem = useCallback(
+    ({ item }: ListRenderItemInfo<Country>) => {
+      const isSelected = selectedCountry === item.callingCode;
+      const countryName = language === 'Hindi' ? item.nameHi : item.nameEn;
+
+      return (
+        <AnimatedCountryItem
+          item={item}
+          isSelected={isSelected}
+          onPress={() => handleSelectCountry(item)}
+          countryName={countryName}
+        />
+      );
+    },
+    [selectedCountry, language, handleSelectCountry]
+  );
+
+  const keyExtractor = useCallback((item: Country) => item.code, []);
+
+  const placeholderColor = useMemo(
+    () => (isSearchFocused ? COLORS.placeholderFocused : COLORS.placeholderUnfocused),
+    [isSearchFocused]
+  );
+
+  const backdropStyle = useMemo(
+    () => [
+      StyleSheet.absoluteFill,
+      {
+        backgroundColor: COLORS.modalBackground,
+        opacity: backdropAnim,
+      },
+    ],
+    [backdropAnim]
+  );
+
+  const modalContentStyle = useMemo(
+    () => [
+      styles.modalContent,
+      {
+        transform: [{ translateY: slideAnim }],
+      },
+    ],
+    [slideAnim]
+  );
+
+  const modalContainerStyle = useMemo(
+    () => [styles.modalContainer, { paddingTop }],
+    [paddingTop]
+  );
 
   return (
     <Modal
@@ -182,52 +296,33 @@ export default function CustomCountryPicker({
       statusBarTranslucent
     >
       <TouchableOpacity
-        style={[styles.modalContainer, { paddingTop }]}
+        style={modalContainerStyle}
         activeOpacity={1}
-        onPress={onClose}
+        onPress={handleBackdropPress}
       >
-        {/* Animated Backdrop */}
-        <Animated.View 
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor: 'rgba(0, 0, 0, 0.5)',
-              opacity: backdropAnim,
-            }
-          ]}
-        />
+        <Animated.View style={backdropStyle} />
 
-        {/* Animated Modal Content */}
-        <Animated.View
-          style={[
-            styles.modalContent,
-            {
-              transform: [{ translateY: slideAnim }]
-            }
-          ]}
-        >
+        <Animated.View style={modalContentStyle}>
           <TouchableOpacity
             activeOpacity={1}
-            onPress={(e) => e.stopPropagation()}
-            style={{ flex: 1 }}
+            onPress={handleContentPress}
+            style={styles.contentTouchable}
           >
-            {/* Search Input */}
             <TextInput
               style={styles.searchInput}
               placeholder={t('select_country')}
-              placeholderTextColor={isSearchFocused ? 'rgba(0, 0, 0, 0.2)' : 'rgba(0, 0, 0, 1)'}
+              placeholderTextColor={placeholderColor}
               value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => setIsSearchFocused(false)}
+              onChangeText={handleSearchChange}
+              onFocus={handleSearchFocus}
+              onBlur={handleSearchBlur}
               autoCapitalize="none"
               autoCorrect={false}
             />
-            
-            {/* Country List */}
+
             <FlatList
               data={filteredCountries}
-              keyExtractor={(item) => item.code}
+              keyExtractor={keyExtractor}
               renderItem={renderCountryItem}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.listContent}
@@ -246,7 +341,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.contentBackground,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingTop: 32,
@@ -258,18 +353,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
+  contentTouchable: {
+    flex: 1,
+  },
   searchInput: {
     marginHorizontal: 24,
     marginBottom: 20,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: COLORS.searchBackground,
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: COLORS.searchBorder,
     borderRadius: 10,
     fontSize: 18,
-    color: '#222',
-    fontWeight: '500'
+    color: COLORS.searchText,
+    fontWeight: '500',
   },
   listContent: {
     paddingBottom: 20,
@@ -279,10 +377,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 16,
     paddingHorizontal: 50,
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.contentBackground,
   },
   selectedItem: {
-    backgroundColor: 'rgba(108, 99, 255, 0.08)',
+    backgroundColor: COLORS.selectedItemBackground,
   },
   flag: {
     fontSize: 22,
@@ -292,14 +390,14 @@ const styles = StyleSheet.create({
   callingCode: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#222',
+    color: COLORS.searchText,
     marginRight: 0,
     width: 50,
   },
   countryName: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#222',
+    color: COLORS.searchText,
     flex: 1,
   },
 });

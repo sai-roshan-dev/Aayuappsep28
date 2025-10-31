@@ -1,83 +1,162 @@
-import React, { useState, useMemo } from 'react';
-import { View, TouchableOpacity, StyleSheet, Linking, ScrollView, ActivityIndicator, Alert ,Image} from 'react-native';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import React, { useState, useMemo, useCallback } from 'react';
+import { View, TouchableOpacity, StyleSheet, Linking, ScrollView, ActivityIndicator, Alert, Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
+import { ThemedText } from '@/components/ThemedText';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
-import { ThemedText } from '@/components/ThemedText';
-import * as SecureStore from 'expo-secure-store';
+import { logger } from '@/utils/logger';
 import DeleteAccountModal from '@/components/DeleteAccountModalV2';
+
+// Constants
+const API_URL = 'https://bot.swarnaayu.com/user/settings/';
+const EMAIL_ADDRESS = 'mailto:contact@swarnaayu.com';
+const HEADER_ICON_SIZE = 28;
+const DELETE_ICON_SIZE = 24;
+
+// Types
+type TextSizeType = 'Small' | 'Medium' | 'Large';
+
+interface FontSizes {
+  largeTitle: number;
+  title: number;
+  subtitle: number;
+  body: number;
+  caption: number;
+  small: number;
+}
+
+interface BulletPoint {
+  label?: string;
+  text: string;
+}
+
+// Font configuration
+const TEXT_SIZE_MULTIPLIERS: Record<TextSizeType, number> = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+};
+
+const BASE_FONT_SIZES: FontSizes = {
+  largeTitle: 28,
+  title: 22,
+  subtitle: 18,
+  body: 16,
+  caption: 14,
+  small: 12,
+};
+
+const LINE_HEIGHT_RATIOS = {
+  largeTitle: 1.25,
+  title: 1.33,
+  subtitle: 1.33,
+  body: 1.375,
+  caption: 1.3,
+  small: 1.33,
+} as const;
+
+// Utility functions
+const calculateFontSizes = (textSize: TextSizeType): FontSizes => {
+  const multiplier = TEXT_SIZE_MULTIPLIERS[textSize];
+  
+  return Object.entries(BASE_FONT_SIZES).reduce((acc, [key, value]) => ({
+    ...acc,
+    [key]: Math.round(value * multiplier),
+  }), {} as FontSizes);
+};
+
+const createDynamicStyles = (fontSizes: FontSizes) =>
+  StyleSheet.create({
+    largeTitle: {
+      fontSize: fontSizes.largeTitle,
+      lineHeight: Math.round(fontSizes.largeTitle * LINE_HEIGHT_RATIOS.largeTitle),
+    },
+    title: {
+      fontSize: fontSizes.title,
+      lineHeight: Math.round(fontSizes.title * LINE_HEIGHT_RATIOS.title),
+    },
+    subtitle: {
+      fontSize: fontSizes.subtitle,
+      lineHeight: Math.round(fontSizes.subtitle * LINE_HEIGHT_RATIOS.subtitle),
+    },
+    body: {
+      fontSize: fontSizes.body,
+      lineHeight: Math.round(fontSizes.body * LINE_HEIGHT_RATIOS.body),
+    },
+    caption: {
+      fontSize: fontSizes.caption,
+      lineHeight: Math.round(fontSizes.caption * LINE_HEIGHT_RATIOS.caption),
+    },
+    small: {
+      fontSize: fontSizes.small,
+      lineHeight: Math.round(fontSizes.small * LINE_HEIGHT_RATIOS.small),
+    },
+  });
 
 export default function MyPrivacyScreen() {
   const router = useRouter();
   const { t } = useLanguage();
   const { textSize } = useTextSize();
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  // Dynamic font calculation system
-  const fontSizes = useMemo(() => {
-    const multipliers = {
-      Small: 0.875,
-      Medium: 1.0,
-      Large: 1.125,
-    };
-    
-    const multiplier = multipliers[textSize];
-    
-    const baseSizes = {
-      largeTitle: 28,
-      title: 24,
-      subtitle: 18,
-      body: 16,
-      caption: 14,
-      small: 12,
-    };
-    
-    return {
-      largeTitle: Math.round(baseSizes.largeTitle * multiplier),
-      title: Math.round(baseSizes.title * multiplier),
-      subtitle: Math.round(baseSizes.subtitle * multiplier),
-      body: Math.round(baseSizes.body * multiplier),
-      caption: Math.round(baseSizes.caption * multiplier),
-      small: Math.round(baseSizes.small * multiplier),
-    };
-  }, [textSize]);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
 
-  // Dynamic styles with line heights
-  const dynamicStyles = useMemo(() => StyleSheet.create({
-    largeTitle: {
-      fontSize: fontSizes.largeTitle,
-      lineHeight: Math.round(fontSizes.largeTitle * 1.25),
-    },
-    title: {
-      fontSize: fontSizes.title,
-      lineHeight: Math.round(fontSizes.title * 1.33),
-    },
-    subtitle: {
-      fontSize: fontSizes.subtitle,
-      lineHeight: Math.round(fontSizes.subtitle * 1.33),
-    },
-    body: {
-      fontSize: fontSizes.body,
-      lineHeight: Math.round(fontSizes.body * 1.375),
-    },
-    caption: {
-      fontSize: fontSizes.caption,
-      lineHeight: Math.round(fontSizes.caption * 1.3),
-    },
-    small: {
-      fontSize: fontSizes.small,
-      lineHeight: Math.round(fontSizes.small * 1.33),
-    },
-  }), [fontSizes]);
+  // Memoized values
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+  const dynamicStyles = useMemo(() => createDynamicStyles(fontSizes), [fontSizes]);
 
-  const handleDeleteAccount = async () => {
+  const infoCollectedItems: BulletPoint[] = useMemo(() => [
+    { label: t('personal_info'), text: t('personal_info_desc') },
+    { label: t('usage_data'), text: t('usage_data_desc') },
+    { label: t('third_party_data'), text: t('third_party_data_desc') },
+  ], [t]);
+
+  const infoUsageItems: string[] = useMemo(() => [
+    t('provide_personalize_app'),
+    t('help_reminders_conversations'),
+    t('support_secure_experience'),
+    t('analyze_usage_patterns'),
+  ], [t]);
+
+  const dataSharingItems: string[] = useMemo(() => [
+    t('no_sell_data'),
+    t('share_with_trusted'),
+    t('encryption_security'),
+  ], [t]);
+
+  const rightsChoicesItems: string[] = useMemo(() => [
+    t('access_update_delete'),
+    t('opt_out_data'),
+  ], [t]);
+
+  // Event handlers
+  const handleBack = useCallback(() => {
+    router.back();
+  }, [router]);
+
+  const handleEmailLink = useCallback(async () => {
+    try {
+      const canOpen = await Linking.canOpenURL(EMAIL_ADDRESS);
+      
+      if (canOpen) {
+        await Linking.openURL(EMAIL_ADDRESS);
+      } else {
+        Alert.alert(t('error'), t('cannot_open_email'));
+      }
+    } catch (error) {
+      logger.error('Email link error:', error);
+      Alert.alert(t('error'), t('cannot_open_email'));
+    }
+  }, [t]);
+
+  const handleDeleteAccount = useCallback(async () => {
     if (isDeleting) return;
 
-    let authToken;
     try {
-      authToken = await SecureStore.getItemAsync('token');
+      const authToken = await SecureStore.getItemAsync('token');
+      
       if (!authToken) {
         Alert.alert(
           t('error'),
@@ -86,26 +165,27 @@ export default function MyPrivacyScreen() {
         );
         return;
       }
+
+      setShowDeleteModal(true);
     } catch (error) {
+        logger.error('SecureStore error:', error);
       Alert.alert(t('error'), t('secure_store_error'));
-      console.error('SecureStore error:', error);
-      return;
     }
+  }, [isDeleting, t, router]);
 
-    // Show custom modal instead of Alert
-    setShowDeleteModal(true);
-  };
-
-  const confirmDeleteAccount = async () => {
+  const confirmDeleteAccount = useCallback(async () => {
     setShowDeleteModal(false);
     setIsDeleting(true);
 
-    let authToken;
     try {
-      authToken = await SecureStore.getItemAsync('token');
-      if (!authToken) return;
+      const authToken = await SecureStore.getItemAsync('token');
+      
+      if (!authToken) {
+        setIsDeleting(false);
+        return;
+      }
 
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+      const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -113,156 +193,185 @@ export default function MyPrivacyScreen() {
         },
         body: JSON.stringify({ confirm: true }),
       });
+    if (response.ok) {
+          await SecureStore.deleteItemAsync('token');
+  try {
+    const data = await response.json();
+    if (data?.message) {
+      logger.debug('Server message:', data.message);
+    }
+  } catch (error) {
+    logger.error('JSON parse error:', error);
+  }
 
-      if (response.ok) {
-        await SecureStore.deleteItemAsync('token');
-        let successMsg = t('account_deleted_success');
-        try {
-          const data = await response.json();
-          if (data && data.message) successMsg = data.message;
-        } catch (e) {}
-        Alert.alert(
-          t('success'),
-          successMsg,
-          [{ text: t('ok'), onPress: () => router.replace('/login') }]
-        );
-      } else {
+  router.replace('/login');
+}
+  else {
         let errorMsg = t('delete_account_failed');
         try {
           const errorData = await response.json();
-          if (errorData && errorData.message) errorMsg = errorData.message;
-        } catch (e) {}
+          if (errorData?.message) {
+            errorMsg = errorData.message;
+          }
+        } catch (error) {
+          logger.error('JSON parse error:', error);
+        }
+
         Alert.alert(t('error'), errorMsg);
       }
     } catch (error) {
+      logger.error('Delete account error:', error);
       Alert.alert(t('error'), t('network_error'));
-      console.error('Delete account error:', error);
     } finally {
       setIsDeleting(false);
     }
-  };
+  }, [t, router]);
 
-  const handleEmailLink = async () => {
-    const url = 'mailto:contact@swarnaayu.com';
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        Alert.alert(t('error'), t('cannot_open_email'));
-      }
-    } catch (error) {
-      Alert.alert(t('error'), t('cannot_open_email'));
-      console.error('Email link error:', error);
-    }
-  };
+  const handleCancelDelete = useCallback(() => {
+    setShowDeleteModal(false);
+  }, []);
+
+  // Render methods
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={handleBack}
+        accessibilityLabel={t('back_button')}
+        accessibilityRole="button"
+        activeOpacity={0.7}
+      >
+        <Ionicons 
+          name="chevron-back-outline" 
+          size={HEADER_ICON_SIZE} 
+          color="#222" 
+          style={styles.headerIcon}
+        />
+      </TouchableOpacity>
+
+      <ThemedText type="title" style={[styles.headerTitle, dynamicStyles.title]}>
+        {t('my_privacy')}
+      </ThemedText>
+
+      <View style={styles.rightPlaceholder} />
+    </View>
+  );
+
+  const renderBulletWithLabel = (item: BulletPoint, index: number) => (
+    <ThemedText key={index} style={[styles.bulletItem, dynamicStyles.body]}>
+      {'\u2022'} <ThemedText style={styles.boldText}>{item.label}:</ThemedText> {item.text}
+    </ThemedText>
+  );
+
+  const renderSimpleBullet = (text: string, index: number) => (
+    <ThemedText key={index} style={[styles.bulletItem, dynamicStyles.body]}>
+      {'\u2022'} {text}
+    </ThemedText>
+  );
+
+  const renderSection = (title: string, content: React.ReactNode) => (
+    <>
+      <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>
+        {title}
+      </ThemedText>
+      {content}
+    </>
+  );
+
+  const renderDeleteButton = () => (
+    <TouchableOpacity
+      style={[styles.deleteButton, isDeleting && styles.deleteButtonDisabled]}
+      onPress={handleDeleteAccount}
+      disabled={isDeleting}
+      accessibilityLabel={t('delete_account')}
+      accessibilityRole="button"
+      activeOpacity={0.7}
+    >
+      {isDeleting ? (
+        <ActivityIndicator size="small" color="#e53935" />
+      ) : (
+        <View style={styles.deleteIconContainer}>
+          <Image
+            source={require('../../assets/images/trashicon.png')}
+            style={styles.deleteIcon}
+          />
+        </View>
+      )}
+      <ThemedText style={[styles.deleteButtonText, dynamicStyles.subtitle]}>
+        {t('delete_account')}
+      </ThemedText>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
-      {/* Fixed Header with proper navbar structure */}
-      <View style={styles.header}>
-        {/* Left: Back Button */}
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-          accessibilityLabel={t('back_button')}
-          accessibilityRole="button"
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:2}}/>
-        </TouchableOpacity>
-        
-        {/* Center: Title */}
-        <ThemedText type="title" style={[styles.headerTitle, dynamicStyles.title]}>
-          {t('my_privacy')}
-        </ThemedText>
-        
-        {/* Right: Placeholder for balance */}
-        <View style={styles.rightPlaceholder} />
-      </View>
+      {renderHeader()}
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer}>
-       
-        <ThemedText style={[styles.paragraph, dynamicStyles.body]}>{t('welcome_intro')}</ThemedText>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('info_we_collect')}</ThemedText>
-        <View style={styles.bulletList}>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>
-            {'\u2022'} <ThemedText style={styles.boldText}>{t('personal_info')}:</ThemedText> {t('personal_info_desc')}
-          </ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>
-            {'\u2022'} <ThemedText style={styles.boldText}>{t('usage_data')}:</ThemedText> {t('usage_data_desc')}
-          </ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>
-            {'\u2022'} <ThemedText style={styles.boldText}>{t('third_party_data')}:</ThemedText> {t('third_party_data_desc')}
-          </ThemedText>
-        </View>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('how_we_use_info')}</ThemedText>
-        <View style={styles.bulletList}>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('provide_personalize_app')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('help_reminders_conversations')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('support_secure_experience')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('analyze_usage_patterns')}</ThemedText>
-        </View>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('data_sharing_protection')}</ThemedText>
-        <View style={styles.bulletList}>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('no_sell_data')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('share_with_trusted')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('encryption_security')}</ThemedText>
-        </View>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('rights_choices')}</ThemedText>
-        <View style={styles.bulletList}>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('access_update_delete')}</ThemedText>
-          <ThemedText style={[styles.bulletItem, dynamicStyles.body]}>{'\u2022'} {t('opt_out_data')}</ThemedText>
-        </View>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('changes_policy')}</ThemedText>
-        <ThemedText style={[styles.paragraph, dynamicStyles.body]}>{t('policy_update_note')}</ThemedText>
-
-        <ThemedText type="subtitle" style={[styles.sectionTitle, dynamicStyles.subtitle]}>{t('contact_us')}</ThemedText>
         <ThemedText style={[styles.paragraph, dynamicStyles.body]}>
-          {t('policy_questions')}{' '}
-          <ThemedText
-            style={styles.link}
-            onPress={handleEmailLink}
-            accessibilityLabel={t('contact_email')}
-            accessibilityRole="link"
-          >
-            contact@swarnaayu.com
-          </ThemedText>
+          {t('welcome_intro')}
         </ThemedText>
 
-        <ThemedText style={[styles.lastUpdated, dynamicStyles.caption]}>{t('last_updated')}</ThemedText>
+        {renderSection(
+          t('info_we_collect'),
+          <View style={styles.bulletList}>
+            {infoCollectedItems.map(renderBulletWithLabel)}
+          </View>
+        )}
 
-        <TouchableOpacity
-          style={[styles.deleteButton, isDeleting && styles.deleteButtonDisabled]}
-          onPress={handleDeleteAccount}
-          disabled={isDeleting}
-          accessibilityLabel={t('delete_account')}
-          accessibilityRole="button"
-        >
-          {isDeleting ? (
-            <ActivityIndicator size="small" color="#e53935" />
-          ) : (
-           // <MaterialIcons name="delete" size={24} color="#e53935" />
-           <View  style={{justifyContent:'center',alignItems:'center',marginTop:2}}>
-                       <Image
-                         source={require('../../assets/images/trashicon.png')}//Swarnaayu/assets/images/trashicon.png
-                         style={{ width: 24, height: 24, tintColor: '#F50000' }}
-                       />
-                     </View>
-          )}
-          <ThemedText style={[styles.deleteButtonText, dynamicStyles.subtitle]}>{t('delete_account')}</ThemedText>
-        </TouchableOpacity>
+        {renderSection(
+          t('how_we_use_info'),
+          <View style={styles.bulletList}>
+            {infoUsageItems.map(renderSimpleBullet)}
+          </View>
+        )}
+
+        {renderSection(
+          t('data_sharing_protection'),
+          <View style={styles.bulletList}>
+            {dataSharingItems.map(renderSimpleBullet)}
+          </View>
+        )}
+
+        {renderSection(
+          t('rights_choices'),
+          <View style={styles.bulletList}>
+            {rightsChoicesItems.map(renderSimpleBullet)}
+          </View>
+        )}
+
+        {renderSection(
+          t('changes_policy'),
+          <ThemedText style={[styles.paragraph, dynamicStyles.body]}>
+            {t('policy_update_note')}
+          </ThemedText>
+        )}
+
+        {renderSection(
+          t('contact_us'),
+          <ThemedText style={[styles.paragraph, dynamicStyles.body]}>
+            {t('policy_questions')}{' '}
+            <ThemedText
+              style={styles.link}
+              onPress={handleEmailLink}
+              accessibilityLabel={t('contact_email')}
+              accessibilityRole="link"
+            >
+              contact@swarnaayu.com
+            </ThemedText>
+          </ThemedText>
+        )}
+
+        <ThemedText style={[styles.lastUpdated, dynamicStyles.caption]}>
+          {t('last_updated')}
+        </ThemedText>
+
+        {renderDeleteButton()}
       </ScrollView>
 
-      {/* Delete Account Modal */}
       <DeleteAccountModal
         visible={showDeleteModal}
-        onCancel={() => setShowDeleteModal(false)}
+        onCancel={handleCancelDelete}
         onConfirm={confirmDeleteAccount}
       />
     </View>
@@ -274,7 +383,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fff',
   },
-  // Updated header styles following the solution
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -285,25 +393,25 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
-  // Left: Back button with 44x44 touch target
   backButton: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Center: Title with flex: 1 and textAlign: 'center'
+  headerIcon: {
+    marginTop: 2,
+  },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
     fontWeight: '700',
     color: '#111',
     paddingVertical: 8,
-    paddingTop: 5,
+    paddingTop: 10,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-  // Right: Placeholder with same width as back button
   rightPlaceholder: {
     width: 44,
   },
@@ -347,7 +455,6 @@ const styles = StyleSheet.create({
   lastUpdated: {
     color: '#666',
     marginTop: 25,
-    //paddingTop:30,
     marginBottom: -15,
     textAlign: 'center',
   },
@@ -364,10 +471,20 @@ const styles = StyleSheet.create({
   deleteButtonDisabled: {
     opacity: 0.6,
   },
+  deleteIconContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  deleteIcon: {
+    width: DELETE_ICON_SIZE,
+    height: DELETE_ICON_SIZE,
+    tintColor: '#F50000',
+  },
   deleteButtonText: {
     color: '#e53935',
     fontWeight: '700',
     marginLeft: 10,
-    marginTop:2
+    marginTop: 2,
   },
 });

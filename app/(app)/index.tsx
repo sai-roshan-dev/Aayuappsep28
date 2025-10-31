@@ -1,196 +1,256 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Platform, TouchableOpacity, Image, Text } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import AiVoice from './ai-voice';
-import "../../global.css";
-import ConvAiDOMComponent from '@/components/ConvAi';
-import tools from '@/utils/tools';
-import { useBackExit } from '@/hooks/useBackClick';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, StyleSheet, Platform, Text } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Audio } from 'expo-av';
-import { useAuthRedirect } from '@/hooks/useAuthCheck';
 import * as SecureStore from 'expo-secure-store';
+import ConvAiDOMComponent from '@/components/ConvAi';
 import GradientBackground from '@/components/GradientBackground';
-import { useCallback } from 'react';
-// Language context import
 import { useLanguage } from '@/context/LanguageContext';
-// 👇 NEW: Import TextSize context
 import { useTextSize } from '@/context/TextSettingsContext';
-export default function App() {
-  // Get language from context
-  const { language } = useLanguage();
-  console.log('🔍 Language from context in index.tsx:', language);
-  
-  // 👇 NEW: Get textSize from context with debug logging
-  const { textSize, getFontSize } = useTextSize();
-  console.log('📏 TextSize from context in index.tsx:', textSize);
-  console.log('📏 Font size value in index.tsx:', getFontSize());
-  
-  const router = useRouter();
-  const [user_name, setName] = useState<string>("")
-  const [phone_number, setPhone] = useState<string>("")
-  const [status, setStatus] = useState<'idle'| 'connecting' | 'listening' | 'mic-off' | 'speaking'>('idle');
-  useBackExit();
-  const [permissionStatus, setPermissionStatus] = useState<'undetermined' | 'granted' | 'denied'>('undetermined');
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [culturalPreference, setCulturalPreference] = useState<string>(""); // Will be set from API
-  const [accent, setAccent] = useState<string>('default'); // Will be set from API
-  const [isSettingsLoaded, setIsSettingsLoaded] = useState<boolean>(false);
-  const [openingMessage] = useState<string>('');
-  const [summary] = useState<string>('');
+import { logger } from '@/utils/logger';
+import { useBackExit } from '@/hooks/useBackClick';
+import tools from '@/utils/tools';
+import "../../global.css";
 
+// Constants
+const API_BASE_URL = 'https://bot.swarnaayu.com';
+const SETTINGS_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+
+// Types
+type VoiceStatus = 'idle' | 'connecting' | 'listening' | 'mic-off' | 'speaking';
+type PermissionStatus = 'undetermined' | 'granted' | 'denied';
+
+interface OpeningMessageResponse {
+  openingMessage: string;
+  summary: string;
+}
+
+interface UserSettings {
+  cultural_preference: string;
+}
+
+// API functions
+const fetchUserSettings = async (token: string): Promise<UserSettings | null> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/user/settings/`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Token ${token}`,
+      },
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      logger.debug('User settings fetched:', data);
+      return data;
+    } else {
+      logger.error('Failed to fetch settings:', response.status);
+      return null;
+    }
+  } catch (error) {
+    logger.error('Error fetching user settings:', error);
+    return null;
+  }
+};
+
+const fetchOpeningMessage = async (token: string): Promise<OpeningMessageResponse> => {
+  try {
+  logger.debug('Fetching opening message...');
+    
+    const response = await fetch(`${API_BASE_URL}/conversation/opening-message/`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Token ${token}`,
+      },
+    });
+
+    if (response.ok) {
+  const data = await response.json();
+  logger.debug('Opening message fetched:', data);
+      
+      return {
+        openingMessage: data.opening_message || '',
+        summary: data.summary || '',
+      };
+    } else {
+      logger.error('Failed to fetch opening message:', response.status);
+      return { openingMessage: '', summary: '' };
+    }
+  } catch (error) {
+    logger.error('Error fetching opening message:', error);
+    return { openingMessage: '', summary: '' };
+  }
+};
+
+const testFetchChat = async (conversationId: string, token: string): Promise<void> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/conversation/chat/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Token ${token}`,
+      },
+      body: JSON.stringify({
+        message: 'hi',
+        mode: 'voice',
+        conversation_id: conversationId,
+      }),
+    });
+
+    logger.debug('Test fetch status:', response.status);
+    const text = await response.text();
+    logger.debug('Test fetch response:', text);
+  } catch (error) {
+    logger.error('Test fetch failed:', error);
+  }
+};
+
+// Cache helper functions
+const shouldUseCachedSettings = async (): Promise<boolean> => {
+  const settingsJustUpdated = await SecureStore.getItemAsync('settings_just_updated');
+  const updateTimestamp = await SecureStore.getItemAsync('settings_update_timestamp');
+  
+  if (settingsJustUpdated === 'true' && updateTimestamp) {
+    const timeDiff = Date.now() - parseInt(updateTimestamp, 10);
+    return timeDiff < SETTINGS_CACHE_DURATION;
+  }
+  
+  return false;
+};
+
+const clearCacheFlags = async (): Promise<void> => {
+  await SecureStore.deleteItemAsync('settings_just_updated');
+  await SecureStore.deleteItemAsync('settings_update_timestamp');
+};
+
+export default function App() {
+  const { language } = useLanguage();
+  const { textSize, getFontSize } = useTextSize();
+
+  const [userName, setUserName] = useState<string>('');
+  const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [status, setStatus] = useState<VoiceStatus>('idle');
+  const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>('undetermined');
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [culturalPreference, setCulturalPreference] = useState<string>('');
+  const [accent, setAccent] = useState<string>('default');
+  const [isSettingsLoaded, setIsSettingsLoaded] = useState<boolean>(false);
+  const [openingMessage, setOpeningMessage] = useState<string>('');
+  const [summary, setSummary] = useState<string>('');
+
+  useBackExit();
+
+  // Initialize data on mount
   useEffect(() => {
-    fetchUserSettings();
-    getUserDetails();
-    fetchOpeningMessage();
-    checkMicPermission();
-    getAuthToken();
+  logger.debug('Language from context:', language);
+  logger.debug('TextSize from context:', textSize);
+  logger.debug('Font size value:', getFontSize());
+
+    initializeApp();
   }, []);
 
-  // Use focus effect to refresh cultural preference when returning to this screen
+  // Refresh cultural preference and accent on focus
   useFocusEffect(
     useCallback(() => {
-      const refreshCulturalPreference = async () => {
-        const cachedPreference = await SecureStore.getItemAsync('cultural_preference');
-        if (cachedPreference && cachedPreference !== culturalPreference) {
-          console.log(':arrows_anticlockwise: Refreshing cultural preference from cache:', cachedPreference);
-          setCulturalPreference(cachedPreference);
-        }
-      };
-      const refreshAccent = async () => {
-        const cachedAccent = await SecureStore.getItemAsync('accent');
-        if (cachedAccent) {
-          console.log(':arrows_anticlockwise: Refreshing accent from cache:', cachedAccent);
-          setAccent(cachedAccent)
-        }
-      };
-      refreshCulturalPreference();
-      refreshAccent();
-    }, [culturalPreference, accent])
+      refreshCachedSettings();
+    }, [])
   );
 
-  const getUserDetails = async() =>{
-    const user_name = await SecureStore.getItemAsync('name');
-    const phone_number = await SecureStore.getItemAsync('phone_number');
-    if(user_name){
-      setName(user_name)
-    }
-    if(phone_number){
-      setPhone(phone_number)
-    }
-  }
+  const initializeApp = async () => {
+    await getUserDetails();
+    await loadUserSettings();
+    await loadOpeningMessage();
+    await checkMicPermission();
+    await getAuthToken();
+  };
 
-  const fetchUserSettings = async () => {
-    console.log(':arrows_anticlockwise: Starting fetchUserSettings...');
+  const getUserDetails = async () => {
+    const cachedName = await SecureStore.getItemAsync('name');
+    const cachedPhone = await SecureStore.getItemAsync('phone_number');
+    
+    if (cachedName) setUserName(cachedName);
+    if (cachedPhone) setPhoneNumber(cachedPhone);
+  };
+
+  const loadUserSettings = async () => {
+  logger.debug('Loading user settings...');
+    
     try {
       const token = await SecureStore.getItemAsync('token');
-      console.log(':key: Token retrieved:', token ? 'Token exists' : 'No token found');
+      
       if (!token) {
-        console.log(':x: No token available, marking settings as loaded');
+  logger.debug('No token available');
         setIsSettingsLoaded(true);
         return;
       }
 
-      // Check if settings were just updated to avoid unnecessary API calls
-      const settingsJustUpdated = await SecureStore.getItemAsync('settings_just_updated');
-      const updateTimestamp = await SecureStore.getItemAsync('settings_update_timestamp');
-      if (settingsJustUpdated === 'true' && updateTimestamp) {
-        const timeDiff = Date.now() - parseInt(updateTimestamp);
-        // If settings were updated within the last 5 minutes, use cached values
-        if (timeDiff < 5 * 60 * 1000) {
-          console.log(':zap: Settings were recently updated, using cached values');
-          const cachedPreference = await SecureStore.getItemAsync('cultural_preference');
-          if (cachedPreference) {
-            setCulturalPreference(cachedPreference);
-            console.log(':white_tick: Cultural preference set from cache:', cachedPreference);
-          }
-          setIsSettingsLoaded(true);
-          // Clear the flag after using it to ensure fresh data on next app start
-          await SecureStore.deleteItemAsync('settings_just_updated');
-          await SecureStore.deleteItemAsync('settings_update_timestamp');
-          return;
-        } else {
-          // Clear the flag if it's older than 5 minutes
-          await SecureStore.deleteItemAsync('settings_just_updated');
-          await SecureStore.deleteItemAsync('settings_update_timestamp');
+      // Check if we should use cached settings
+      const useCached = await shouldUseCachedSettings();
+      
+      if (useCached) {
+  logger.debug('Using cached settings');
+        const cachedPreference = await SecureStore.getItemAsync('cultural_preference');
+        
+        if (cachedPreference) {
+          setCulturalPreference(cachedPreference);
+          logger.debug('Cultural preference loaded from cache:', cachedPreference);
         }
+        
+        setIsSettingsLoaded(true);
+        await clearCacheFlags();
+        return;
       }
 
-      console.log(':satellite_antenna: Making API call to fetch user settings...');
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Token ${token}`,
-        },
-      });
-
-      console.log(':satellite_antenna: API Response status:', response.status);
-      if (response.ok) {
-        const data = await response.json();
-        console.log(':white_tick: User settings response:', data);
-        console.log(':earth_africa: Cultural preference from API:', data.cultural_preference);
-        const preference = data.cultural_preference;
+      // Fetch fresh settings from API
+      const settings = await fetchUserSettings(token);
+      
+      if (settings) {
+        const preference = settings.cultural_preference;
         setCulturalPreference(preference);
-        console.log(':white_tick: Cultural preference set to:', preference);
-        // Cache the preference for future use
+  logger.debug('Cultural preference set:', preference);
+        
+        // Cache the preference
         await SecureStore.setItemAsync('cultural_preference', preference);
-      } else {
-        console.log(':x: API call failed with status:', response.status);
-        const errorText = await response.text();
-        console.log(':x: Error response:', errorText);
       }
 
-      console.log(':white_tick: Marking settings as loaded');
       setIsSettingsLoaded(true);
     } catch (error) {
-      console.error(':x: Error in fetchUserSettings:', error);
-      console.log(':white_tick: Marking settings as loaded despite error');
+    logger.error('Error loading user settings:', error);
       setIsSettingsLoaded(true);
     }
   };
 
-  const fetchOpeningMessage = async () => {
-    console.log(":large_green_circle: Starting fetchOpeningMessage...");
+  const loadOpeningMessage = async () => {
     try {
-      console.log(":key: Fetching token from SecureStore...");
-      const token = await SecureStore.getItemAsync("token");
+      const token = await SecureStore.getItemAsync('token');
+      
       if (!token) {
-        console.log(":x: No token available for opening message");
-        return { openingMessage: "", summary: "" }
+  logger.debug('No token available for opening message');
+        return;
       }
-      console.log(":white_tick: Token retrieved:", token);
-      const url = "https://bot.swarnaayu.com/conversation/opening-message/";
-      console.log(":globe_with_meridians: Sending GET request to:", url);
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Token ${token}`,
-        },
-      });
 
-      console.log(":inbox_tray: Response status:", response.status);
-      if (response.ok) {
-        console.log(":white_tick: Response is OK, parsing JSON...");
-        const data = await response.json();
-        console.log(":package: Data received:", data);
-        const openingMessage = data.opening_message || "";
-        const summary = data.summary || "";
-        console.log("Opening Message:", openingMessage);
-        console.log("Summary:", summary);
-        return { openingMessage, summary };
-      } else {
-        console.log(":x: API call failed with status:", response.status);
-        const errorText = await response.text();
-        console.log(":x: Error response body:", errorText);
-        return { openingMessage: "", summary: ""};
-      }
+      const { openingMessage: msg, summary: sum } = await fetchOpeningMessage(token);
+      setOpeningMessage(msg);
+      setSummary(sum);
     } catch (error) {
-      console.error(":boom: Error in fetchOpeningMessage:", error);
-      return { openingMessage: "", summary: ""};
-    } finally {
-      console.log(":red_circle: fetchOpeningMessage finished");
+  logger.error('Error loading opening message:', error);
+    }
+  };
+
+  const refreshCachedSettings = async () => {
+    const cachedPreference = await SecureStore.getItemAsync('cultural_preference');
+    const cachedAccent = await SecureStore.getItemAsync('accent');
+    
+    if (cachedPreference && cachedPreference !== culturalPreference) {
+      logger.debug('Refreshing cultural preference from cache:', cachedPreference);
+      setCulturalPreference(cachedPreference);
+    }
+    
+    if (cachedAccent && cachedAccent !== accent) {
+      logger.debug('Refreshing accent from cache:', cachedAccent);
+      setAccent(cachedAccent);
     }
   };
 
@@ -199,59 +259,60 @@ export default function App() {
     if (token) {
       setAuthToken(token);
     }
-  }
+  };
 
   const checkMicPermission = async () => {
     const { status } = await Audio.getPermissionsAsync();
     setPermissionStatus(status);
   };
 
-  const testFetch = async (conversationId: string) => {
-    try {
-      const token = await SecureStore.getItemAsync('token');
-      const res = await fetch("https://bot.swarnaayu.com/conversation/chat/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Token ${token}`,
-        },
-        body: JSON.stringify({
-          message: "hi",
-          mode: "voice",
-          conversation_id: conversationId,
-        }),
-      });
-      console.log(":white_tick: Status:", res.status);
-      const text = await res.text();
-      console.log(":white_tick: Response:", text);
-    } catch (err) {
-      console.error(":x: Fetch failed:", err);
+  const handleTestFetch = useCallback(async (conversationId: string) => {
+    if (authToken) {
+      await testFetchChat(conversationId, authToken);
     }
+  }, [authToken]);
+
+  const handleFetchOpeningMessage = useCallback(async () => {
+    if (authToken) {
+      const { openingMessage: msg, summary: sum } = await fetchOpeningMessage(authToken);
+      setOpeningMessage(msg);
+      setSummary(sum);
+      return { openingMessage: msg, summary: sum };
+    }
+    return { openingMessage: '', summary: '' };
+  }, [authToken]);
+
+  const renderStatusIndicator = () => {
+    if (status !== 'speaking' && status !== 'listening') {
+      return null;
+    }
+
+    return (
+      <View style={styles.statusContainer}>
+        <Text style={styles.statusText}>
+          {status === 'speaking' ? 'Speaking' : 'Listening'}
+        </Text>
+      </View>
+    );
   };
 
   return (
     <View style={styles.container}>
       <GradientBackground />
-      {/* Status in top right corner */}
-      <View style={styles.statusContainer}>
-        <Text style={styles.statusText}>
-          {status === 'speaking' && 'Speaking'}
-          {status === 'listening' && 'Listening'}
-        </Text>
-      </View>
-      {/* Clock Icon */}
+      
+      {renderStatusIndicator()}
+
       <View style={styles.domComponentContainer}>
         <ConvAiDOMComponent
           dom={{ style: styles.domComponent }}
           language={language}
-          // 👇 NEW: Pass textSize and getFontSize with debug logging
           textSize={textSize}
           getFontSize={getFontSize}
           permissionStatus={permissionStatus}
           checkMicPermission={checkMicPermission}
           platform={Platform.OS}
-          user_name={user_name}
-          phone_number={phone_number}
+          user_name={userName}
+          phone_number={phoneNumber}
           auth_token={authToken}
           get_battery_level={tools.get_battery_level}
           change_brightness={tools.change_brightness}
@@ -262,52 +323,19 @@ export default function App() {
           isSettingsLoaded={isSettingsLoaded}
           openingMessage={openingMessage}
           summary={summary}
-          testFetch={testFetch}
-          fetchOpeningMessage={fetchOpeningMessage}
+          testFetch={handleTestFetch}
+          fetchOpeningMessage={handleFetchOpeningMessage}
         />
-      
       </View>
-      {/* Bottom Background Image */}
-      <Image
-        source={require('../../assets/images/back_lower.png')}
-        style={styles.bottomBackground}
-        resizeMode="contain"
-      />
     </View>
   );
 }
-  
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  clockIcon: {
-    position: 'absolute',
-    top: 40,
-    left: 20,
-    zIndex: 1,
-    padding: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderRadius: 25,
-  },
-  bottomBackground: {
-    position: 'absolute',
-    bottom: 0,
-    width: '100%',
-    height: 100, // Adjust this value based on your needs
-    zIndex: -1, // Place it behind other content
-  },
-  responseBox: {
-    marginTop: 30,
-    padding: 20,
-    borderRadius: 10,
-    backgroundColor: '#f0f0f0',
-  },
-  responseText: {
-    fontSize: 16,
-    textAlign: 'center',
   },
   domComponentContainer: {
     width: 800,
@@ -325,7 +353,6 @@ const styles = StyleSheet.create({
     top: 40,
     right: 20,
     zIndex: 2,
-    
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 6,

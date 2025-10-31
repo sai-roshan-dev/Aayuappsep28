@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,94 +9,191 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useTextSize } from '@/context/TextSettingsContext';
-import { useLanguage } from '@/context/LanguageContext';
 import * as SecureStore from 'expo-secure-store';
+
+import { useTextSize } from '@/context/TextSettingsContext';
+import { logger } from '@/utils/logger';
+import { useLanguage } from '@/context/LanguageContext';
 
 const { width } = Dimensions.get('window');
 
 const FONT_SIZES = ['Small', 'Medium', 'Large'] as const;
-type TextSizeType = typeof FONT_SIZES[number];
+type TextSizeType = (typeof FONT_SIZES)[number];
+
+const COLORS = {
+  background: '#fff',
+  text: {
+    primary: '#111',
+    secondary: '#222',
+  },
+  primary: '#564CF3',
+  white: '#fff',
+} as const;
+
+const TEXT_SIZE_MULTIPLIERS: Record<TextSizeType, number> = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+};
+
+const BASE_FONT_SIZES = {
+  largeTitle: 26,
+  subtitle: 18,
+} as const;
+
+const RADIO_LABEL_SIZES: Record<TextSizeType, number> = {
+  Small: 16,
+  Medium: 22,
+  Large: 28,
+};
+
+const SECURE_STORE_KEY = 'pending_font_size';
+
+const SPACING = {
+  backButton: { top: 24, left: 24 },
+  container: { horizontal: 24, top: 160 },
+  radioGroup: { bottom: 48, top: 0, left: 30 },
+  button: { bottom: 48, horizontal: 24, vertical: 20 },
+  radioOption: { bottom: 20 },
+} as const;
+
+const SIZES = {
+  backIcon: 28,
+  radioCircle: { size: 28, radius: 14 },
+  radioDot: { size: 10, radius: 7 },
+  button: { borderRadius: 6 },
+} as const;
+
+type FontSizeCalculation = {
+  largeTitle: number;
+  subtitle: number;
+};
+
+const calculateFontSizes = (textSize: TextSizeType): FontSizeCalculation => {
+  const multiplier = TEXT_SIZE_MULTIPLIERS[textSize];
+  return {
+    largeTitle: Math.round(BASE_FONT_SIZES.largeTitle * multiplier),
+    subtitle: Math.round(BASE_FONT_SIZES.subtitle * multiplier),
+  };
+};
+
+type RadioOptionProps = {
+  size: TextSizeType;
+  isSelected: boolean;
+  onSelect: (size: TextSizeType) => void;
+  label: string;
+};
+
+const RadioOption = ({ size, isSelected, onSelect, label }: RadioOptionProps) => {
+  const labelFontSize = RADIO_LABEL_SIZES[size];
+
+  return (
+    <TouchableOpacity
+      style={styles.radioOption}
+      onPress={() => onSelect(size)}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.radioCircle, isSelected && styles.radioCircleSelected]}>
+        {isSelected && <View style={styles.radioDot} />}
+      </View>
+      <Text
+        style={[
+          styles.radioLabel,
+          isSelected && styles.radioLabelSelected,
+          { fontSize: labelFontSize },
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+};
 
 export default function FontSizeOnboarding() {
   const { textSize, setTextSize } = useTextSize();
   const router = useRouter();
   const { t } = useLanguage();
 
-  const handleFontSizeSelection = async (size: TextSizeType) => {
-    // 1. Update the UI immediately for a responsive feel
-    setTextSize(size);
+  const handleFontSizeSelection = useCallback(
+    async (size: TextSizeType) => {
+      // Update the UI immediately for a responsive feel
+      setTextSize(size);
 
-    // 2. Store the choice in a temporary key for the OTP screen to use later
-    try {
-      await SecureStore.setItemAsync('pending_font_size', size);
-      console.log(`ONBOARDING: Stored font size '${size}' in temporary key for post-login sync.`);
-    } catch (error) {
-      console.error('ONBOARDING: Failed to store pending font size.', error);
-    }
-  };
-
-  const fontSizes = useMemo(() => {
-    const multipliers = {
-      Small: 0.875,
-      Medium: 1.0,
-      Large: 1.125,
-    };
-    const multiplier = multipliers[textSize];
-    const baseSizes = {
-      largeTitle: 24,
-      subtitle: 18,
-    };
-    return {
-      largeTitle: Math.round(baseSizes.largeTitle * multiplier),
-      subtitle: Math.round(baseSizes.subtitle * multiplier),
-    };
-  }, [textSize]);
-
-  const dynamicStyles = useMemo(() => StyleSheet.create({
-    question: {
-      fontSize: fontSizes.largeTitle,
-      lineHeight: Math.round(fontSizes.largeTitle * 1.5),
+      // Store the choice in a temporary key for the OTP screen to use later
+      try {
+        await SecureStore.setItemAsync(SECURE_STORE_KEY, size);
+        logger.debug(`ONBOARDING: Stored font size '${size}' in temporary key for post-login sync.`);
+      } catch (error) {
+        logger.error('ONBOARDING: Failed to store pending font size.', error);
+      }
     },
-    buttonText: {
-      fontSize: fontSizes.subtitle,
-      lineHeight: Math.round(fontSizes.subtitle * 1.375),
-    },
-  }), [fontSizes]);
+    [setTextSize]
+  );
+
+  const handleBack = useCallback(() => {
+    router.replace('/splash-screen' as any);
+  }, [router]);
+
+  const handleNext = useCallback(() => {
+    router.replace('/language-onboarding' as any);
+  }, [router]);
+
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        question: {
+          fontSize: fontSizes.largeTitle,
+          lineHeight: Math.round(fontSizes.largeTitle * 1.5),
+        },
+        buttonText: {
+          fontSize: fontSizes.subtitle,
+          lineHeight: Math.round(fontSizes.subtitle * 1.375),
+        },
+      }),
+    [fontSizes]
+  );
+
+  const isNextDisabled = !textSize;
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-      <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/splash-screen' as any)}>
-     <Ionicons name="chevron-back-outline" size={28} color="#222" />
-      </TouchableOpacity>
-      <Text style={[styles.question, dynamicStyles.question]}>{t('font_size_question')}</Text>
-      <View style={styles.radioGroup}>
-        {FONT_SIZES.map((size) => {
-          let labelFontSize = 18;
-          if (size === 'Small') labelFontSize = 16;
-          if (size === 'Medium') labelFontSize = 22;
-          if (size === 'Large') labelFontSize = 28;
-          return (
-            <TouchableOpacity
-              key={size}
-              style={styles.radioOption}
-              onPress={() => handleFontSizeSelection(size)}
-            >
-              <View style={[styles.radioCircle, textSize === size && styles.radioCircleSelected]}>
-                {textSize === size && <View style={styles.radioDot} />}
-              </View>
-              <Text style={[styles.radioLabel, textSize === size && styles.radioLabelSelected, { fontSize: labelFontSize }]}>{t(size.toLowerCase())}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      
       <TouchableOpacity
-        style={[styles.button, !textSize && styles.buttonDisabled]}
-        onPress={() => router.replace('/language-onboarding' as any)}
-        disabled={!textSize}
+        style={styles.backButton}
+        onPress={handleBack}
+        activeOpacity={0.7}
       >
-        <Text style={[styles.buttonText, dynamicStyles.buttonText]}>{t('next')}</Text>
+        <Ionicons name="chevron-back-outline" size={SIZES.backIcon} color={COLORS.text.secondary} />
+      </TouchableOpacity>
+
+      <Text style={[styles.question, dynamicStyles.question]}>
+        {t('font_size_question')}
+      </Text>
+
+      <View style={styles.radioGroup}>
+        {FONT_SIZES.map((size) => (
+          <RadioOption
+            key={size}
+            size={size}
+            isSelected={textSize === size}
+            onSelect={handleFontSizeSelection}
+            label={t(size.toLowerCase())}
+          />
+        ))}
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, isNextDisabled && styles.buttonDisabled]}
+        onPress={handleNext}
+        disabled={isNextDisabled}
+        activeOpacity={0.8}
+      >
+        <Text style={[styles.buttonText, dynamicStyles.buttonText]}>
+          {t('next')}
+        </Text>
       </TouchableOpacity>
     </View>
   );
@@ -104,84 +201,83 @@ export default function FontSizeOnboarding() {
 
 const styles = StyleSheet.create({
   container: {
-  flex: 1,
-  backgroundColor: '#fff',
-  justifyContent: 'flex-start',  // Change from 'center' to 'flex-start'
-  alignItems: 'center',
-  paddingHorizontal: 24,
-  paddingTop: 120,  // Add top padding to position content below back button
-},
+    flex: 1,
+    backgroundColor: COLORS.background,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.container.horizontal,
+    paddingTop: SPACING.container.top,
+  },
   backButton: {
     position: 'absolute',
-    top: 24,
-    left: 24,
+    top: SPACING.backButton.top,
+    left: SPACING.backButton.left,
     zIndex: 10,
   },
-  
-question: {
-  fontWeight: '600',
-  color: '#111',
-  textAlign: 'center',
-  marginBottom: 48,
-},
+  question: {
+    fontWeight: '600',
+    color: COLORS.text.primary,
+    textAlign: 'center',
+    paddingTop: 0,
+    marginBottom: SPACING.radioGroup.bottom,
+  },
   radioGroup: {
     width: width * 0.7,
     alignSelf: 'center',
-    marginBottom: 48,
-    marginLeft: 30,
-    marginTop: 40,
+    marginBottom: SPACING.radioGroup.bottom,
+    marginLeft: SPACING.radioGroup.left,
+    marginTop: SPACING.radioGroup.top,
   },
   radioOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: SPACING.radioOption.bottom,
   },
   radioCircle: {
-    height: 28,
-    width: 28,
-    borderRadius: 14,
+    height: SIZES.radioCircle.size,
+    width: SIZES.radioCircle.size,
+    borderRadius: SIZES.radioCircle.radius,
     borderWidth: 2,
-    borderColor: '#222',
+    borderColor: COLORS.text.secondary,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.white,
     marginRight: 16,
   },
   radioCircleSelected: {
-  borderColor: '#564CF3',
-  backgroundColor: '#564CF3',  // Add this line - fills the circle with purple
-},
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primary,
+  },
   radioDot: {
-  height: 10,
-  width: 10,
-  borderRadius: 7,
-  backgroundColor: '#fff',  // Change from '#564CF3' to '#fff' - makes dot white
-},
+    height: SIZES.radioDot.size,
+    width: SIZES.radioDot.size,
+    borderRadius: SIZES.radioDot.radius,
+    backgroundColor: COLORS.white,
+  },
   radioLabel: {
-    color: '#222',
+    color: COLORS.text.secondary,
     fontWeight: '400',
   },
   radioLabelSelected: {
-    color: '#564CF3',
+    color: COLORS.primary,
     fontWeight: '700',
   },
   button: {
     position: 'absolute',
-    bottom: 48,
-    left: 24,
-    right: 24,
-    backgroundColor: '#564CF3',
-    paddingVertical: 20,
-    borderRadius: 6,
+    bottom: SPACING.button.bottom,
+    left: SPACING.button.horizontal,
+    right: SPACING.button.horizontal,
+    backgroundColor: COLORS.primary,
+    paddingVertical: SPACING.button.vertical,
+    borderRadius: SIZES.button.borderRadius,
     alignItems: 'center',
-    width: width - 48,
+    width: width - SPACING.button.horizontal * 2,
   },
   buttonDisabled: {
     opacity: 0.5,
   },
   buttonText: {
-    color: '#fff',
+    color: COLORS.white,
     fontWeight: '700',
   },
 });
-

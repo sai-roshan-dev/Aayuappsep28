@@ -1,51 +1,83 @@
-import React, {useContext, useEffect, useState} from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { useRouter } from 'expo-router';
+import { logger } from '@/utils/logger';
 
-const AuthContext = React.createContext({} as any);
+interface AuthContextType {
+    isAuthenticated: boolean;
+    signin: (token: string) => Promise<void>;
+    signout: () => Promise<void>;
+}
 
+interface AuthContextProviderProps {
+    children: React.ReactNode;
+}
 
-const AuthContextProvider = ({ children }: any) => {
+const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
+
+const AuthContextProvider: React.FC<AuthContextProviderProps> = ({ children }) => {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const router = useRouter();
 
-useEffect(() => { 
-    init();
-}, [isAuthenticated])
+    useEffect(() => {
+        void init();
+    }, []);
 
-const init = async() => {
- const token = await SecureStore.getItemAsync('token');
-    if(!token){ 
-        setIsAuthenticated(false);
-    }else{
-        setIsAuthenticated(true);
-    }
-}
+    const init = async (): Promise<void> => {
+        try {
+            const token = await SecureStore.getItemAsync('token');
+            setIsAuthenticated(Boolean(token));
+            logger.debug('Auth initialization complete', { isAuthenticated: Boolean(token) });
+        } catch (error) {
+            logger.error('Failed to initialize auth context:', error);
+            setIsAuthenticated(false);
+        }
+    };
 
-const signin = async(token: any) => {
-    await SecureStore.setItemAsync('token', token);
-    setIsAuthenticated(true);
-}
+    const signin = async (token: string): Promise<void> => {
+        try {
+            await SecureStore.setItemAsync('token', token);
+            setIsAuthenticated(true);
+            logger.info('User signed in successfully');
+        } catch (error) {
+            logger.error('Failed to sign in:', error);
+            throw new Error('Failed to sign in');
+        }
+    };
 
-const siginout = async() => {
-    console.log('logout')
-    SecureStore.deleteItemAsync('isOtpVerified');
-    SecureStore.deleteItemAsync('token');
-    SecureStore.deleteItemAsync('phone_number')
-    SecureStore.deleteItemAsync('name')
-    setIsAuthenticated(false);
-    router.replace('/login');
-}
+    const signout = async (): Promise<void> => {
+        try {
+            logger.info('User signing out');
+            await Promise.all([
+                SecureStore.deleteItemAsync('isOtpVerified'),
+                SecureStore.deleteItemAsync('token'),
+                SecureStore.deleteItemAsync('phone_number'),
+                SecureStore.deleteItemAsync('name')
+            ]);
+            setIsAuthenticated(false);
+            router.replace('/login');
+            logger.info('User signed out successfully');
+        } catch (error) {
+            logger.error('Failed to sign out:', error);
+            throw new Error('Failed to sign out');
+        }
+    };
 
-const contextValue = {
-    isAuthenticated: isAuthenticated,
-    signin: signin,
-    siginout: siginout
-}
-console.log(contextValue.isAuthenticated, 'isAuthenticated context')
+    const contextValue: AuthContextType = {
+        isAuthenticated,
+        signin,
+        signout
+    };
+
     return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }
 
-const useAuth = () => useContext(AuthContext);
+const useAuth = (): AuthContextType => {
+    const context = useContext(AuthContext);
+    if (context === undefined) {
+        throw new Error('useAuth must be used within an AuthContextProvider');
+    }
+    return context;
+};
 
-export { AuthContext, useAuth, AuthContextProvider };
+export { AuthContext, useAuth, AuthContextProvider, type AuthContextType };

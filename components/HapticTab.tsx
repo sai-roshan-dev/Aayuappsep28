@@ -1,18 +1,49 @@
-import { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
+import { useCallback } from 'react';
+import { type BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
 import * as Haptics from 'expo-haptics';
+import { type GestureResponderEvent } from 'react-native';
 
-export function HapticTab(props: BottomTabBarButtonProps) {
+// ============================================================================
+// Types
+// ============================================================================
+
+type HapticTabProps = BottomTabBarButtonProps;
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+const PLATFORMS = {
+  IOS: 'ios',
+} as const;
+
+const HAPTIC_CONFIG = {
+  FEEDBACK_STYLE: Haptics.ImpactFeedbackStyle.Light,
+} as const;
+
+// ============================================================================
+// Component
+// ============================================================================
+
+export function HapticTab(props: HapticTabProps) {
+  const handlePressIn = useCallback(
+    (event: GestureResponderEvent) => {
+      // Provide haptic feedback on iOS for better UX
+      if (process.env.EXPO_OS === PLATFORMS.IOS) {
+        Haptics.impactAsync(HAPTIC_CONFIG.FEEDBACK_STYLE);
+      }
+
+      // Call original onPressIn handler if provided
+      props.onPressIn?.(event);
+    },
+    [props.onPressIn]
+  );
+
   return (
     <PlatformPressable
       {...props}
-      onPressIn={(ev) => {
-        if (process.env.EXPO_OS === 'ios') {
-          // Add a soft haptic feedback when pressing down on the tabs.
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-        props.onPressIn?.(ev);
-      }}
+      onPressIn={handlePressIn}
     />
   );
 }

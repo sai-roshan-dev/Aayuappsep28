@@ -1,18 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View,
-  TouchableOpacity,
   StyleSheet,
   Dimensions,
   StatusBar,
-  Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
+import { logger } from '@/utils/logger';
 import * as SecureStore from 'expo-secure-store';
 import LottieView from 'lottie-react-native';
 
-const { width, height } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const NAVIGATION_DELAY = 500;
+const LOTTIE_ANIMATION = require('../assets/lottie/Aayu.json');
+
+const ONBOARDING_STORAGE_KEY = 'onboardingComplete';
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -20,61 +24,51 @@ export default function SplashScreen() {
   const animationRef = useRef<LottieView>(null);
   const [animationFinished, setAnimationFinished] = useState(false);
 
-  const navigateToNextScreen = async () => {
-    const onboarding = await SecureStore.getItemAsync('onboardingComplete');
-    console.log('isAuthenticated:', isAuthenticated, 'onboarding:', onboarding);
-    if (isAuthenticated) {
-      router.replace('/(app)');
-    } else if (onboarding === 'true') {
-      router.replace('/login');
-    } else {
+  const navigateToNextScreen = useCallback(async () => {
+    try {
+  const onboarding = await SecureStore.getItemAsync(ONBOARDING_STORAGE_KEY);
+  logger.debug('isAuthenticated:', isAuthenticated, 'onboarding:', onboarding);
+      
+      if (isAuthenticated) {
+        router.replace('/(app)');
+      } else if (onboarding === 'true') {
+        router.replace('/login');
+      } else {
+        router.replace('/font-size-onboarding');
+      }
+    } catch (error) {
+      logger.error('Error navigating to next screen:', error);
       router.replace('/font-size-onboarding');
     }
-  };
+  }, [isAuthenticated, router]);
 
   useEffect(() => {
     if (animationFinished) {
       const timer = setTimeout(() => {
-        console.log('Navigating to next screen');
+        logger.debug('Navigating to next screen');
         navigateToNextScreen();
-      }, 500);
+      }, NAVIGATION_DELAY);
       return () => clearTimeout(timer);
     }
-  }, [animationFinished]);
+  }, [animationFinished, navigateToNextScreen]);
 
-  const handleAnimationFinish = () => {
-    console.log('Animation finished');
+  const handleAnimationFinish = useCallback(() => {
+    logger.debug('Animation finished');
     setAnimationFinished(true);
-  };
-
-  const handleSkip = () => {
-    console.log('Skip pressed');
-    navigateToNextScreen();
-  };
-
-  // Log Lottie file loading
-  try {
-    const animation = require('../assets/lottie/Aayu.json');
-    console.log('Lottie file loaded:', animation);
-  } catch (error) {
-    console.error('Failed to load Lottie file:', error);
-  }
+  }, []);
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#000" />
-      
-      
 
       <LottieView
         ref={animationRef}
-        source={require('../assets/lottie/Aayu.json')}
+        source={LOTTIE_ANIMATION}
         style={styles.lottieAnimation}
-        autoPlay={true}
+        autoPlay
         loop={false}
         resizeMode="cover"
         onAnimationFinish={handleAnimationFinish}
-        onError={(error) => console.error('Lottie Error:', error)}
       />
     </View>
   );
@@ -87,26 +81,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  skipButton: {
-    position: 'absolute',
-    top: 60,
-    right: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
-    zIndex: 10,
-  },
-  skipText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
   lottieAnimation: {
-    width: width,
-    height: height,
-    backgroundColor: '#fff', // Temporary for debugging
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
+    backgroundColor: '#fff',
   },
 });

@@ -1,19 +1,43 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { LinearGradient, type LinearGradientPoint } from 'expo-linear-gradient';
+
+// ============================================================================
+// Types
+// ============================================================================
+
+type GradientColors = readonly [string, string];
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+const GRADIENT_CONFIG = {
+  COLORS: ['#e6f2ff', '#ffffff'] as GradientColors,
+  START_POINT: { x: 0, y: 0 } as LinearGradientPoint,
+  END_POINT: { x: 0, y: 1 } as LinearGradientPoint,
+} as const;
+
+// ============================================================================
+// Component
+// ============================================================================
 
 export default function GradientBackground() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#e6f2ff', '#ffffff']}
+        colors={GRADIENT_CONFIG.COLORS}
         style={styles.gradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
+        start={GRADIENT_CONFIG.START_POINT}
+        end={GRADIENT_CONFIG.END_POINT}
       />
     </View>
   );
 }
+
+// ============================================================================
+// Styles
+// ============================================================================
 
 const styles = StyleSheet.create({
   container: {
@@ -26,4 +50,4 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-}); 
+});

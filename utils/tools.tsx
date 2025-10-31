@@ -1,9 +1,10 @@
 import * as Battery from 'expo-battery';
 import * as Brightness from 'expo-brightness';
+import { logger } from '@/utils/logger';
 
 const get_battery_level = async () => {
   const batteryLevel = await Battery.getBatteryLevelAsync();
-  console.log('batteryLevel', batteryLevel);
+  logger.debug('batteryLevel', batteryLevel);
   if (batteryLevel === -1) {
     return 'Error: Device does not support retrieving the battery level.';
   }
@@ -11,7 +12,7 @@ const get_battery_level = async () => {
 };
 
 const change_brightness = ({ brightness }: { brightness: number }) => {
-  console.log('change_brightness', brightness);
+  logger.debug('change_brightness', brightness);
   Brightness.setSystemBrightnessAsync(brightness);
   return brightness;
 };

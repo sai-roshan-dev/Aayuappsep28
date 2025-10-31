@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Switch,
   StyleSheet,
   Modal,
   Pressable,
@@ -16,141 +15,122 @@ import {
   Alert,
   Image
 } from 'react-native';
-import { Ionicons, MaterialIcons, FontAwesome } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import * as SecureStore from 'expo-secure-store';
 import { useRouter } from 'expo-router';
 import { useTextSize } from '@/context/TextSettingsContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { ThemedText } from '@/components/ThemedText';
-import { setUserCountry, getUserCountry } from '@/utils/country';
 
 // Import custom modals
 import UnsavedChangesModal from '@/components/unsavedmodel';
 import SuccessAlertBox from '@/components/succesbox';
-import DeleteAccountModalV2 from '@/components/LogoutBox';
+import DeleteAccountModalV2 from '@/components/DeleteAccountModalV2';
 
-// Define types based on context assumptions
+// ============================================================================
+// TYPE DEFINITIONS
+// ============================================================================
+
 type Language = 'English' | 'Hindi';
 type TextSizeType = 'Small' | 'Medium' | 'Large';
 type Accent = 'indian' | 'US';
 type CulturalPreference = 'indian' | 'US';
 
-// Define language mapping between API codes and context values
-const languageMap: Record<string, Language> = {
+interface Settings {
+  language: Language;
+  textSize: TextSizeType;
+  accent: Accent;
+  culturalPreference: CulturalPreference;
+  timezone: string;
+  country: string;
+}
+
+interface TimezoneOption {
+  label: string;
+  value: string;
+  tKey: string;
+  offset: string;
+  country: string;
+}
+
+// ============================================================================
+// CONSTANTS & MAPPINGS
+// ============================================================================
+
+const LANGUAGE_MAP: Record<string, Language> = {
   en: 'English',
   hi: 'Hindi',
 };
 
-const reverseLanguageMap: Record<Language, string> = {
+const REVERSE_LANGUAGE_MAP: Record<Language, string> = {
   English: 'en',
   Hindi: 'hi',
 };
 
-// Define text size mapping between API and context values
-const textSizeMap: Record<string, TextSizeType> = {
+const TEXT_SIZE_MAP: Record<string, TextSizeType> = {
   small: 'Small',
   medium: 'Medium',
   large: 'Large',
 };
 
-const reverseTextSizeMap: Record<TextSizeType, string> = {
+const REVERSE_TEXT_SIZE_MAP: Record<TextSizeType, string> = {
   Small: 'small',
   Medium: 'medium',
   Large: 'large',
 };
 
-// Button text size values
 const BUTTON_LABEL_FONT_SIZES: Record<TextSizeType, number> = {
   Small: 14,
   Medium: 16,
   Large: 18,
 };
 
-// Define accent and cultural preference mappings
-const accentMap: Record<string, Accent> = {
-  indian: 'indian',
-  US: 'US',
-};
+const ACCENT_OPTIONS: Accent[] = ['indian', 'US'];
+const TEXT_SIZE_OPTIONS: TextSizeType[] = ['Small', 'Medium', 'Large'];
 
-const reverseAccentMap: Record<Accent, string> = {
-  indian: 'indian',
-  US: 'US',
-};
-
-const culturalPreferenceMap: Record<string, CulturalPreference> = {
-  indian: 'indian',
-  US: 'US',
-};
-
-const reverseCulturalPreferenceMap: Record<CulturalPreference, string> = {
-  indian: 'indian',
-  US: 'US',
-};
-
-// Enhanced timezone options with better formatting
-const timezoneOptions = [
-  { 
-    label: 'India (IST)', 
-    value: 'Asia/Kolkata', 
-    tKey: 'india_asia_kolkata',
-    offset: '+05:30',
-    country: 'India'
-  },
-  { 
-    label: 'USA Eastern (EST)', 
-    value: 'America/New_York', 
-    tKey: 'america_new_york',
-    offset: '-05:00',
-    country: 'US'
-  },
-  { 
-    label: 'UK (GMT)', 
-    value: 'Europe/London', 
-    tKey: 'europe_london',
-    offset: '+00:00',
-    country: 'UK'
-  },
-  { 
-    label: 'Australia (AEDT)', 
-    value: 'Australia/Sydney', 
-    tKey: 'australia_sydney',
-    offset: '+11:00',
-    country: 'Australia'
-  },
-  { 
-    label: 'Japan (JST)', 
-    value: 'Asia/Tokyo', 
-    tKey: 'asia_tokyo',
-    offset: '+09:00',
-    country: 'Japan'
-  },
-  { 
-    label: 'Germany (CET)', 
-    value: 'Europe/Berlin', 
-    tKey: 'europe_berlin',
-    offset: '+01:00',
-    country: 'Germany'
-  },
-  { 
-    label: 'Brazil (BRT)', 
-    value: 'America/Sao_Paulo', 
-    tKey: 'america_sao_paulo',
-    offset: '-03:00',
-    country: 'Brazil'
-  },
+const TIMEZONE_OPTIONS: TimezoneOption[] = [
+  { label: 'India (IST)', value: 'Asia/Kolkata', tKey: 'india_asia_kolkata', offset: '+05:30', country: 'India' },
+  { label: 'USA Eastern (EST)', value: 'America/New_York', tKey: 'america_new_york', offset: '-05:00', country: 'US' },
+  { label: 'UK (GMT)', value: 'Europe/London', tKey: 'europe_london', offset: '+00:00', country: 'UK' },
+  { label: 'Australia (AEDT)', value: 'Australia/Sydney', tKey: 'australia_sydney', offset: '+11:00', country: 'Australia' },
+  { label: 'Japan (JST)', value: 'Asia/Tokyo', tKey: 'asia_tokyo', offset: '+09:00', country: 'Japan' },
+  { label: 'Germany (CET)', value: 'Europe/Berlin', tKey: 'europe_berlin', offset: '+01:00', country: 'Germany' },
+  { label: 'Brazil (BRT)', value: 'America/Sao_Paulo', tKey: 'america_sao_paulo', offset: '-03:00', country: 'Brazil' },
 ];
 
-// Animated Modal Component
-const AnimatedModal = ({ 
-  visible, 
-  onClose, 
-  children 
-}: { 
-  visible: boolean; 
-  onClose: () => void; 
+const COUNTRY_CODE_TO_TIMEZONE: Record<string, string> = {
+  '91': 'Asia/Kolkata',
+  '1': 'America/New_York',
+  '44': 'Europe/London',
+  '61': 'Australia/Sydney',
+  '81': 'Asia/Tokyo',
+  '49': 'Europe/Berlin',
+  '55': 'America/Sao_Paulo',
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  language: 'English',
+  textSize: 'Medium',
+  accent: 'indian',
+  culturalPreference: 'indian',
+  timezone: 'Asia/Kolkata',
+  country: 'India',
+};
+
+const API_BASE_URL = 'https://bot.swarnaayu.com';
+
+// ============================================================================
+// ANIMATED MODAL COMPONENT
+// ============================================================================
+
+interface AnimatedModalProps {
+  visible: boolean;
+  onClose: () => void;
   children: React.ReactNode;
-}) => {
+}
+
+const AnimatedModal: React.FC<AnimatedModalProps> = ({ visible, onClose, children }) => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const slideAnim = useRef(new Animated.Value(500)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -158,7 +138,6 @@ const AnimatedModal = ({
   useEffect(() => {
     if (visible) {
       setIsModalVisible(true);
-      
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: 0,
@@ -187,9 +166,7 @@ const AnimatedModal = ({
           useNativeDriver: true,
           easing: Easing.in(Easing.ease),
         })
-      ]).start(() => {
-        setIsModalVisible(false);
-      });
+      ]).start(() => setIsModalVisible(false));
     }
   }, [visible, slideAnim, backdropAnim]);
 
@@ -207,72 +184,56 @@ const AnimatedModal = ({
         <Animated.View 
           style={[
             StyleSheet.absoluteFill,
-            {
-              backgroundColor: 'rgba(0, 0, 0, 0.3)',
-              opacity: backdropAnim,
-            }
+            { backgroundColor: 'rgba(0, 0, 0, 0.3)', opacity: backdropAnim }
           ]}
         />
       </Pressable>
       
-      <Animated.View
-        style={[
-          styles.modalContent,
-          {
-            transform: [{ translateY: slideAnim }]
-          }
-        ]}
-      >
+      <Animated.View style={[styles.modalContent, { transform: [{ translateY: slideAnim }] }]}>
         {children}
       </Animated.View>
     </Modal>
   );
 };
 
+// ============================================================================
+// MAIN COMPONENT
+// ============================================================================
+
 export default function SettingsScreen() {
-  const [handsFree, setHandsFree] = useState(true);
+  const router = useRouter();
+  const { signout } = useAuth();
+  const { textSize, setTextSize, getFontSize } = useTextSize();
+  const { t, setLanguage, language } = useLanguage();
+
+  // State management
   const [phoneNumber, setPhoneNumber] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const { siginout } = useAuth();
-  const [expanded, setExpanded] = useState<{ [key: string]: boolean }>({});
-  const { textSize, setTextSize, getFontSize } = useTextSize();
-  const { t, setLanguage, language } = useLanguage();
-  const router = useRouter();
-  
-  // Modal states
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Settings states
+  const [timezone, setTimezone] = useState(DEFAULT_SETTINGS.timezone);
+  const [country, setCountry] = useState(DEFAULT_SETTINGS.country);
+  const [accent, setAccent] = useState<Accent>(DEFAULT_SETTINGS.accent);
+  const [culturalPreference, setCulturalPreference] = useState<CulturalPreference>(DEFAULT_SETTINGS.culturalPreference);
+  const [originalSettings, setOriginalSettings] = useState<Settings>(DEFAULT_SETTINGS);
+
+  // Modal visibility states
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [timezoneModalVisible, setTimezoneModalVisible] = useState(false);
   const [countryModalVisible, setCountryModalVisible] = useState(false);
   const [accentModalVisible, setAccentModalVisible] = useState(false);
   const [culturalPreferenceModalVisible, setCulturalPreferenceModalVisible] = useState(false);
-  
-  // Custom modal states
   const [unsavedChangesModalVisible, setUnsavedChangesModalVisible] = useState(false);
   const [successAlertVisible, setSuccessAlertVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
-  
-  // Settings states
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
-  const [country, setCountry] = useState<string>('India');
-  const [accent, setAccent] = useState<Accent>('indian');
-  const [culturalPreference, setCulturalPreference] = useState<CulturalPreference>('indian');
 
-  // Original values for change detection
-  const [originalSettings, setOriginalSettings] = useState({
-    language: 'English' as Language,
-    textSize: 'Medium' as TextSizeType,
-    accent: 'indian' as Accent,
-    culturalPreference: 'indian' as CulturalPreference,
-    timezone: 'Asia/Kolkata',
-    country: 'India',
-  });
+  // ============================================================================
+  // HELPER FUNCTIONS
+  // ============================================================================
 
-  // Track if there are unsaved changes
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-
-  // Function to check if settings have changed
-  const checkForChanges = () => {
+  const checkForChanges = (): boolean => {
     const hasChanges = 
       language !== originalSettings.language ||
       textSize !== originalSettings.textSize ||
@@ -285,44 +246,13 @@ export default function SettingsScreen() {
     return hasChanges;
   };
 
-  // Enhanced language options
-  const languageOptions = [
-    { label: t('english'), value: 'en', contextValue: 'English' as Language },
-    { label: t('hindi'), value: 'hi', contextValue: 'Hindi' as Language },
-  ];
-
-  const countryOptions = [
-    { label: t('india'), value: 'India' },
-    { label: t('us_country'), value: 'US' },
-  ];
-
-  const accentOptions = [
-    { label: t('indian'), value: 'indian' as Accent },
-    { label: t('us_accent'), value: 'US' as Accent },
-  ];
-
-  const culturalPreferenceOptions = [
-    { label: t('indian'), value: 'indian' as CulturalPreference },
-    { label: t('us_accent'), value: 'US' as CulturalPreference },
-  ];
-
-  const countryCodeToTimezone: Record<string, string> = {
-    '91': 'Asia/Kolkata',
-    '1': 'America/New_York',
-    '44': 'Europe/London',
-    '61': 'Australia/Sydney',
-    '81': 'Asia/Tokyo',
-    '49': 'Europe/Berlin',
-    '55': 'America/Sao_Paulo',
-  };
-
-  const getPhone = async () => {
+  const getPhoneNumber = async () => {
     try {
-      const phoneNumber = await SecureStore.getItemAsync('phone_number');
-      if (phoneNumber) {
-        setPhoneNumber(phoneNumber);
-        const code = phoneNumber.startsWith('+') ? phoneNumber.slice(1, 3) : phoneNumber.slice(0, 2);
-        const tz = countryCodeToTimezone[code];
+      const phone = await SecureStore.getItemAsync('phone_number');
+      if (phone) {
+        setPhoneNumber(phone);
+        const code = phone.startsWith('+') ? phone.slice(1, 3) : phone.slice(0, 2);
+        const tz = COUNTRY_CODE_TO_TIMEZONE[code];
         if (tz && !timezone) {
           setTimezone(tz);
         }
@@ -330,6 +260,34 @@ export default function SettingsScreen() {
     } catch (error) {
       console.error('Error loading phone number:', error);
       Alert.alert(t('error'), t('failed_load_phone'), [{ text: t('ok') }]);
+    }
+  };
+
+  const loadStoredSettings = async () => {
+    try {
+      const [storedTextSize, storedAccent, storedCulturalPreference, storedCountry] = await Promise.all([
+        SecureStore.getItemAsync('text_size'),
+        SecureStore.getItemAsync('accent'),
+        SecureStore.getItemAsync('cultural_preference'),
+        SecureStore.getItemAsync('user_country'),
+      ]);
+
+      if (storedTextSize && TEXT_SIZE_OPTIONS.includes(storedTextSize as TextSizeType)) {
+        setTextSize(storedTextSize as TextSizeType);
+      }
+      if (storedAccent && ACCENT_OPTIONS.includes(storedAccent as Accent)) {
+        setAccent(storedAccent as Accent);
+      }
+      if (storedCulturalPreference && ACCENT_OPTIONS.includes(storedCulturalPreference as CulturalPreference)) {
+        setCulturalPreference(storedCulturalPreference as CulturalPreference);
+      }
+      if (storedCountry) {
+        setCountry(storedCountry);
+      } else {
+        await SecureStore.setItemAsync('user_country', 'India');
+      }
+    } catch (error) {
+      console.error('Error loading stored settings:', error);
     }
   };
 
@@ -342,7 +300,7 @@ export default function SettingsScreen() {
         return;
       }
 
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+      const response = await fetch(`${API_BASE_URL}/user/settings/`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -356,82 +314,42 @@ export default function SettingsScreen() {
 
       const data = await response.json();
 
-      const languageValue = data.language && languageMap[data.language] 
-        ? languageMap[data.language] 
-        : 'English';
-      setLanguage(languageValue);
-
-      const textSizeValue = data.font_size && textSizeMap[data.font_size.toLowerCase()] 
-        ? textSizeMap[data.font_size.toLowerCase()] 
-        : 'Medium';
-      setTextSize(textSizeValue);
-      await SecureStore.setItemAsync('text_size', textSizeValue);
-
-      const accentValue = data.accent && accentMap[data.accent] 
-        ? accentMap[data.accent] 
-        : 'indian';
-      setAccent(accentValue);
-      await SecureStore.setItemAsync('accent', accentValue);
-
-      const culturalPreferenceValue = data.cultural_preference && culturalPreferenceMap[data.cultural_preference] 
-        ? culturalPreferenceMap[data.cultural_preference] 
-        : 'indian';
-      setCulturalPreference(culturalPreferenceValue);
-      await SecureStore.setItemAsync('cultural_preference', culturalPreferenceValue);
-
-      const timezoneValue = data.time_zone || 'Asia/Kolkata';
-      setTimezone(timezoneValue);
-      const countryValue = data.country || 'India';
-      setCountry(countryValue);
-      await SecureStore.setItemAsync('user_country', countryValue);
-
-      const originalValues = {
-        language: languageValue,
-        textSize: textSizeValue,
-        accent: accentValue,
-        culturalPreference: culturalPreferenceValue,
-        timezone: timezoneValue,
-        country: countryValue,
+      const settingsFromAPI: Settings = {
+        language: LANGUAGE_MAP[data.language] || DEFAULT_SETTINGS.language,
+        textSize: TEXT_SIZE_MAP[data.font_size?.toLowerCase()] || DEFAULT_SETTINGS.textSize,
+        accent: data.accent || DEFAULT_SETTINGS.accent,
+        culturalPreference: data.cultural_preference || DEFAULT_SETTINGS.culturalPreference,
+        timezone: data.time_zone || DEFAULT_SETTINGS.timezone,
+        country: data.country || DEFAULT_SETTINGS.country,
       };
-      setOriginalSettings(originalValues);
+
+      setLanguage(settingsFromAPI.language);
+      setTextSize(settingsFromAPI.textSize);
+      setAccent(settingsFromAPI.accent);
+      setCulturalPreference(settingsFromAPI.culturalPreference);
+      setTimezone(settingsFromAPI.timezone);
+      setCountry(settingsFromAPI.country);
+
+      await Promise.all([
+        SecureStore.setItemAsync('text_size', settingsFromAPI.textSize),
+        SecureStore.setItemAsync('accent', settingsFromAPI.accent),
+        SecureStore.setItemAsync('cultural_preference', settingsFromAPI.culturalPreference),
+        SecureStore.setItemAsync('user_country', settingsFromAPI.country),
+      ]);
+
+      setOriginalSettings(settingsFromAPI);
       setHasUnsavedChanges(false);
 
     } catch (error) {
       console.error('Error fetching settings:', error);
       Alert.alert(t('error'), t('failed_load_settings_server'), [{ text: t('ok') }]);
-      
-      try {
-        const [storedTextSize, storedAccent, storedCulturalPreference, storedCountry] = await Promise.all([
-          SecureStore.getItemAsync('text_size'),
-          SecureStore.getItemAsync('accent'),
-          SecureStore.getItemAsync('cultural_preference'),
-          SecureStore.getItemAsync('user_country'),
-        ]);
-
-        if (storedTextSize && ['Small', 'Medium', 'Large'].includes(storedTextSize)) {
-          setTextSize(storedTextSize as TextSizeType);
-        }
-        
-        if (storedAccent && ['indian', 'US'].includes(storedAccent)) {
-          setAccent(storedAccent as Accent);
-        }
-        
-        if (storedCulturalPreference && ['indian', 'US'].includes(storedCulturalPreference)) {
-          setCulturalPreference(storedCulturalPreference as CulturalPreference);
-        }
-
-        if (storedCountry) {
-          setCountry(storedCountry);
-        }
-      } catch (storageError) {
-        console.error('Error reading from secure store:', storageError);
-      }
+      await loadStoredSettings();
     } finally {
       setIsLoading(false);
     }
   };
 
-  const saveSettings = async (skipSuccessAlert: boolean = false) => {
+  const saveSettings = async (skipSuccessAlert: boolean = false): Promise<boolean> => {
     try {
       setIsSaving(true);
       const token = await SecureStore.getItemAsync('token');
@@ -441,15 +359,15 @@ export default function SettingsScreen() {
       }
 
       const payload = {
-        language: reverseLanguageMap[language] || 'en',
-        font_size: reverseTextSizeMap[textSize] || 'medium',
-        accent: reverseAccentMap[accent] || 'indian',
-        cultural_preference: reverseCulturalPreferenceMap[culturalPreference] || 'indian',
+        language: REVERSE_LANGUAGE_MAP[language] || 'en',
+        font_size: REVERSE_TEXT_SIZE_MAP[textSize] || 'medium',
+        accent,
+        cultural_preference: culturalPreference,
         time_zone: timezone,
         country,
       };
 
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+      const response = await fetch(`${API_BASE_URL}/user/settings/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -459,33 +377,20 @@ export default function SettingsScreen() {
       });
 
       if (!response.ok) {
-        const errorData = await response.text();
         throw new Error(`Failed to save settings: ${response.status}`);
       }
 
-      try {
-        await Promise.all([
-          SecureStore.setItemAsync('user_country', country),
-          SecureStore.setItemAsync('text_size', textSize),
-          SecureStore.setItemAsync('accent', accent),
-          SecureStore.setItemAsync('cultural_preference', reverseCulturalPreferenceMap[culturalPreference] || 'indian'),
-          SecureStore.setItemAsync('timezone', timezone),
-          SecureStore.setItemAsync('settings_just_updated', 'true'),
-          SecureStore.setItemAsync('settings_update_timestamp', Date.now().toString()),
-        ]);
-      } catch (storageError) {
-        console.error('Error storing settings locally:', storageError);
-      }
+      await Promise.all([
+        SecureStore.setItemAsync('user_country', country),
+        SecureStore.setItemAsync('text_size', textSize),
+        SecureStore.setItemAsync('accent', accent),
+        SecureStore.setItemAsync('cultural_preference', culturalPreference),
+        SecureStore.setItemAsync('timezone', timezone),
+        SecureStore.setItemAsync('settings_just_updated', 'true'),
+        SecureStore.setItemAsync('settings_update_timestamp', Date.now().toString()),
+      ]);
       
-      setOriginalSettings({
-        language,
-        textSize,
-        accent,
-        culturalPreference,
-        timezone,
-        country,
-      });
-
+      setOriginalSettings({ language, textSize, accent, culturalPreference, timezone, country });
       setHasUnsavedChanges(false);
       
       if (!skipSuccessAlert) {
@@ -502,19 +407,23 @@ export default function SettingsScreen() {
     }
   };
 
-  useEffect(() => {
-    checkForChanges();
-  }, [language, textSize, accent, culturalPreference, timezone, country]);
+  const navigateBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
+
+  // ============================================================================
+  // EVENT HANDLERS
+  // ============================================================================
 
   const handleBackNavigation = () => {
     if (hasUnsavedChanges) {
       setUnsavedChangesModalVisible(true);
     } else {
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/');
-      }
+      navigateBack();
     }
   };
 
@@ -527,100 +436,59 @@ export default function SettingsScreen() {
     setCountry(originalSettings.country);
     setHasUnsavedChanges(false);
     setUnsavedChangesModalVisible(false);
-    
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/');
-    }
+    navigateBack();
   };
 
   const handleSaveFromModal = async () => {
     setUnsavedChangesModalVisible(false);
-    const success = await saveSettings(true); // Save without showing success alert
+    const success = await saveSettings(true);
     if (success) {
-      // Navigate back immediately after save
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/');
-      }
+      navigateBack();
     }
   };
 
-  const handleSuccessClose = () => {
-    setSuccessAlertVisible(false);
-    // Stay on settings page - don't navigate
+  const handleCountryChange = (newCountry: string) => {
+    setCountry(newCountry);
+    setCountryModalVisible(false);
+    const newTimezone = newCountry === 'India' ? 'Asia/Kolkata' : 'America/New_York';
+    setTimezone(newTimezone);
   };
 
-  const handleLogout = () => {
-    setLogoutModalVisible(true);
+  const getCurrentTimezoneDisplay = (): string => {
+    const timezoneOption = TIMEZONE_OPTIONS.find(tz => tz.value === timezone);
+    return timezoneOption ? `${t(timezoneOption.tKey)} (${timezoneOption.offset})` : timezone;
   };
 
-  const handleLogoutConfirm = () => {
-    setLogoutModalVisible(false);
-    siginout();
-  };
+  // ============================================================================
+  // EFFECTS
+  // ============================================================================
 
-  const handleLogoutCancel = () => {
-    setLogoutModalVisible(false);
-  };
+  useEffect(() => {
+    checkForChanges();
+  }, [language, textSize, accent, culturalPreference, timezone, country]);
 
-  // Hardware back button handler
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (hasUnsavedChanges) {
-        // Auto-save and navigate back
         saveSettings(true).then((success) => {
           if (success) {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/');
-            }
+            navigateBack();
           }
         });
-        return true; // Prevent default back action
+        return true;
       }
-      return false; // Allow default back action
+      return false;
     });
 
     return () => backHandler.remove();
   }, [hasUnsavedChanges, language, textSize, accent, culturalPreference, timezone, country]);
 
   useEffect(() => {
-    const init = async () => {
+    const initialize = async () => {
       try {
         setIsLoading(true);
-        
-        try {
-          const [storedTextSize, storedAccent, storedCulturalPreference, storedCountry] = await Promise.all([
-            SecureStore.getItemAsync('text_size'),
-            SecureStore.getItemAsync('accent'),
-            SecureStore.getItemAsync('cultural_preference'),
-            SecureStore.getItemAsync('user_country'),
-          ]);
-
-          if (storedTextSize && ['Small', 'Medium', 'Large'].includes(storedTextSize)) {
-            setTextSize(storedTextSize as TextSizeType);
-          }
-          if (storedAccent && ['indian', 'US'].includes(storedAccent)) {
-            setAccent(storedAccent as Accent);
-          }
-          if (storedCulturalPreference && ['indian', 'US'].includes(storedCulturalPreference)) {
-            setCulturalPreference(storedCulturalPreference as CulturalPreference);
-          }
-          if (storedCountry) {
-            setCountry(storedCountry);
-          } else {
-            await SecureStore.setItemAsync('user_country', 'India');
-          }
-        } catch (storageError) {
-          console.error('Error loading stored settings:', storageError);
-        }
-
-        await Promise.all([getPhone(), fetchSettings()]);
-        
+        await loadStoredSettings();
+        await Promise.all([getPhoneNumber(), fetchSettings()]);
       } catch (error) {
         console.error('Error initializing settings:', error);
         Alert.alert(t('error'), t('failed_initialize_settings'), [{ text: t('ok') }]);
@@ -629,10 +497,25 @@ export default function SettingsScreen() {
       }
     };
     
-    init();
+    initialize();
   }, []);
 
-  const SettingRow = ({
+  // ============================================================================
+  // SUB-COMPONENTS
+  // ============================================================================
+
+  interface SettingRowProps {
+    label: string;
+    value?: string;
+    onPress?: () => void;
+    hasArrow?: boolean;
+    icon?: React.ReactNode;
+    disabled?: boolean;
+    valueFontSize?: number;
+    labelFontSize?: number;
+  }
+
+  const SettingRow: React.FC<SettingRowProps> = ({
     label,
     value,
     onPress,
@@ -641,15 +524,6 @@ export default function SettingsScreen() {
     disabled = false,
     valueFontSize,
     labelFontSize
-  }: {
-    label: string;
-    value?: string;
-    onPress?: () => void;
-    hasArrow?: boolean;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    valueFontSize?: number;
-     labelFontSize?: number;
   }) => {
     const useRightArrow = [t('edit_profile'), t('my_privacy'), t('about_aayu'), t('help_center')].includes(label);
     
@@ -660,7 +534,7 @@ export default function SettingsScreen() {
         style={[styles.row, disabled && styles.rowDisabled]}
         disabled={disabled}
       >
-        <View style={styles.left}>{icon}</View>
+        {icon && <View style={styles.left}>{icon}</View>}
         <View style={styles.middle}>
           <ThemedText style={[styles.label, { fontSize: getFontSize() }, disabled && styles.labelDisabled]}>
             {label}
@@ -670,9 +544,7 @@ export default function SettingsScreen() {
           {value && (
             <ThemedText style={[
               styles.value, 
-              { 
-                fontSize: valueFontSize || (textSize === 'Large' ? 14 : getFontSize() )
-              }, 
+              { fontSize: valueFontSize || (textSize === 'Large' ? 14 : getFontSize()) }, 
               disabled && styles.valueDisabled
             ]}>
               {value}
@@ -690,22 +562,46 @@ export default function SettingsScreen() {
     );
   };
 
-  const getCurrentTimezoneDisplay = () => {
-    const timezoneOption = timezoneOptions.find(tz => tz.value === timezone);
-    return timezoneOption ? `${t(timezoneOption.tKey)} (${timezoneOption.offset})` : timezone;
-  };
+  interface ModalOptionProps {
+    label: string;
+    isSelected: boolean;
+    onPress: () => void;
+    offset?: string;
+  }
 
-  const dynamicStyles = {
-    modalOptionText: {
-      fontSize: getFontSize(),
-      color: '#222',
-      textAlign: 'center' as const,
-    },
-    modalOptionTextSelected: {
-      color: '#6c63ff',
-      fontWeight: '700' as const,
-    },
-  };
+  const ModalOption: React.FC<ModalOptionProps> = ({ label, isSelected, onPress, offset }) => (
+    <TouchableOpacity
+      style={[styles.modalOption, isSelected && styles.modalOptionSelected]}
+      onPress={onPress}
+    >
+      <View style={offset ? styles.timezoneOptionContent : undefined}>
+        <ThemedText
+          style={[
+            styles.modalOptionText,
+            { fontSize: getFontSize() },
+            isSelected && styles.modalOptionTextSelected
+          ]}
+        >
+          {label}
+        </ThemedText>
+        {offset && (
+          <ThemedText
+            style={[
+              styles.timezoneOffset,
+              { fontSize: getFontSize() - 2 },
+              isSelected && { color: '#6c63ff' }
+            ]}
+          >
+            {offset}
+          </ThemedText>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+
+  // ============================================================================
+  // RENDER
+  // ============================================================================
 
   if (isLoading) {
     return (
@@ -720,6 +616,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.safeAreaContainer} edges={['top']}>
+      {/* Header */}
       <View style={styles.headerContainer}>
         <View style={styles.navbar}>
           <TouchableOpacity
@@ -730,27 +627,20 @@ export default function SettingsScreen() {
             <Ionicons name="chevron-back-outline" size={24} color="#222" style={{ marginTop: 8 }} />
           </TouchableOpacity>
           
-          <ThemedText style={[styles.navbarTitle, { fontSize: getFontSize() + 4 }]} numberOfLines={1}>
+          <ThemedText style={[styles.navbarTitle, { fontSize: getFontSize() + 8 }]} numberOfLines={1}>
             {t('settings')}
           </ThemedText>
 
           <TouchableOpacity
             onPress={() => saveSettings(false)}
-            style={[
-              styles.navButton,
-              hasUnsavedChanges && styles.saveButtonActive
-            ]}
+            style={styles.navButton}
             accessibilityLabel={t('save_settings')}
             disabled={isSaving}
           >
             {isSaving ? (
-              <ActivityIndicator size="small" style={{paddingTop:8}} color={hasUnsavedChanges ? '#fff' : '#6c63ff'} />// match the padding top of save text 
+              <ActivityIndicator size="small" style={{ paddingTop: 8 }} color={hasUnsavedChanges ? '#fff' : '#6c63ff'} />
             ) : (
-              <ThemedText style={[
-                styles.saveButtonText,
-                { fontSize: getFontSize() },
-                hasUnsavedChanges && styles.saveButtonTextActive
-              ]}>
+              <ThemedText style={[styles.saveButtonText, { fontSize: getFontSize() }]}>
                 {t('save')}
               </ThemedText>
             )}
@@ -758,7 +648,7 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      {/* Custom Modals */}
+      {/* Modals */}
       <UnsavedChangesModal
         visible={unsavedChangesModalVisible}
         onDiscard={handleDiscardChanges}
@@ -767,184 +657,128 @@ export default function SettingsScreen() {
 
       <SuccessAlertBox
         visible={successAlertVisible}
-        onClose={handleSuccessClose}
+        onClose={() => setSuccessAlertVisible(false)}
       />
 
       <DeleteAccountModalV2
         visible={logoutModalVisible}
-        onCancel={handleLogoutCancel}
-        onConfirm={handleLogoutConfirm}
+        onCancel={() => setLogoutModalVisible(false)}
+        onConfirm={() => {
+          setLogoutModalVisible(false);
+          signout();
+        }}
       />
 
       {/* Language Modal */}
-      <AnimatedModal
-        visible={languageModalVisible}
-        onClose={() => setLanguageModalVisible(false)}
-      >
+      <AnimatedModal visible={languageModalVisible} onClose={() => setLanguageModalVisible(false)}>
         <ThemedText style={[styles.modalTitle, { fontSize: getFontSize() + 2 }]}>
           {t('Select your language')}
         </ThemedText>
         <ScrollView showsVerticalScrollIndicator={false}>
-          {languageOptions.map((lang) => (
-            <TouchableOpacity
+          {[
+            { label: t('english'), value: 'English' as Language },
+            { label: t('hindi'), value: 'Hindi' as Language },
+          ].map((lang) => (
+            <ModalOption
               key={lang.value}
-              style={[styles.modalOption, language === lang.contextValue && styles.modalOptionSelected]}
+              label={lang.label}
+              isSelected={language === lang.value}
               onPress={() => {
-                setLanguage(lang.contextValue);
+                setLanguage(lang.value);
                 setLanguageModalVisible(false);
               }}
-            >
-              <ThemedText
-                style={[
-                  dynamicStyles.modalOptionText, 
-                  language === lang.contextValue && dynamicStyles.modalOptionTextSelected
-                ]}
-              >
-                {lang.label}
-              </ThemedText>
-            </TouchableOpacity>
+            />
           ))}
         </ScrollView>
       </AnimatedModal>
 
       {/* Country Modal */}
-      <AnimatedModal
-        visible={countryModalVisible}
-        onClose={() => setCountryModalVisible(false)}
-      >
+      <AnimatedModal visible={countryModalVisible} onClose={() => setCountryModalVisible(false)}>
         <ThemedText style={[styles.modalTitle, { fontSize: getFontSize() + 2 }]}>
           {t('country')}
         </ThemedText>
         <ScrollView showsVerticalScrollIndicator={false}>
-          {countryOptions.map((c) => (
-            <TouchableOpacity
+          {[
+            { label: t('india'), value: 'India' },
+            { label: t('us_country'), value: 'US' },
+          ].map((c) => (
+            <ModalOption
               key={c.value}
-              style={[styles.modalOption, country === c.value && styles.modalOptionSelected]}
-              onPress={() => {
-                setCountry(c.value as 'India' | 'US');
-                setCountryModalVisible(false);
-                const newTimezone = c.value === 'India' ? 'Asia/Kolkata' : 'America/New_York';
-                setTimezone(newTimezone);
-              }}
-            >
-              <ThemedText
-                style={[
-                  dynamicStyles.modalOptionText, 
-                  country === c.value && dynamicStyles.modalOptionTextSelected
-                ]}
-              >
-                {c.label}
-              </ThemedText>
-            </TouchableOpacity>
+              label={c.label}
+              isSelected={country === c.value}
+              onPress={() => handleCountryChange(c.value)}
+            />
           ))}
         </ScrollView>
       </AnimatedModal>
 
       {/* Timezone Modal */}
-      <AnimatedModal
-        visible={timezoneModalVisible}
-        onClose={() => setTimezoneModalVisible(false)}
-      >
+      <AnimatedModal visible={timezoneModalVisible} onClose={() => setTimezoneModalVisible(false)}>
         <ThemedText style={[styles.modalTitle, { fontSize: getFontSize() + 2 }]}>
           {t('timezone')}
         </ThemedText>
         <ScrollView style={styles.modalScrollView} showsVerticalScrollIndicator={false}>
-          {timezoneOptions.map((tz) => (
-            <TouchableOpacity
+          {TIMEZONE_OPTIONS.map((tz) => (
+            <ModalOption
               key={tz.value}
-              style={[styles.modalOption, timezone === tz.value && styles.modalOptionSelected]}
+              label={t(tz.tKey)}
+              isSelected={timezone === tz.value}
               onPress={() => {
                 setTimezone(tz.value);
                 setTimezoneModalVisible(false);
               }}
-            >
-              <View style={styles.timezoneOptionContent}>
-                <ThemedText
-                  style={[
-                    dynamicStyles.modalOptionText,
-                    timezone === tz.value && dynamicStyles.modalOptionTextSelected
-                  ]}
-                >
-                  {t(tz.tKey)}
-                </ThemedText>
-                <ThemedText
-                  style={[
-                    styles.timezoneOffset,
-                    { fontSize: getFontSize() - 2 },
-                    timezone === tz.value && { color: '#6c63ff' }
-                  ]}
-                >
-                  {tz.offset}
-                </ThemedText>
-              </View>
-            </TouchableOpacity>
+              offset={tz.offset}
+            />
           ))}
         </ScrollView>
       </AnimatedModal>
 
       {/* Accent Modal */}
-      <AnimatedModal
-        visible={accentModalVisible}
-        onClose={() => setAccentModalVisible(false)}
-      >
+      <AnimatedModal visible={accentModalVisible} onClose={() => setAccentModalVisible(false)}>
         <ThemedText style={[styles.modalTitle, { fontSize: getFontSize() + 2 }]}>
           {t('accent')}
         </ThemedText>
         <ScrollView showsVerticalScrollIndicator={false}>
-          {(['indian', 'US'] as Accent[]).map((accentOption) => (
-            <TouchableOpacity
+          {ACCENT_OPTIONS.map((accentOption) => (
+            <ModalOption
               key={accentOption}
-              style={[styles.modalOption, accent === accentOption && styles.modalOptionSelected]}
+              label={accentOption === 'indian' ? t('indian') : 'US'}
+              isSelected={accent === accentOption}
               onPress={() => {
                 setAccent(accentOption);
                 setAccentModalVisible(false);
               }}
-            >
-              <ThemedText
-                style={[
-                  dynamicStyles.modalOptionText,
-                  accent === accentOption && dynamicStyles.modalOptionTextSelected
-                ]}
-              >
-                {accentOption === 'indian' ? t('indian') : 'US'}
-              </ThemedText>
-            </TouchableOpacity>
+            />
           ))}
         </ScrollView>
       </AnimatedModal>
 
       {/* Cultural Preference Modal */}
-      <AnimatedModal
-        visible={culturalPreferenceModalVisible}
-        onClose={() => setCulturalPreferenceModalVisible(false)}
-      >
+      <AnimatedModal visible={culturalPreferenceModalVisible} onClose={() => setCulturalPreferenceModalVisible(false)}>
         <ThemedText style={[styles.modalTitle, { fontSize: getFontSize() + 2 }]}>
           {t('cultural_preference')}
         </ThemedText>
         <ScrollView showsVerticalScrollIndicator={false}>
-          {culturalPreferenceOptions.map((cp) => (
-            <TouchableOpacity
+          {[
+            { label: t('indian'), value: 'indian' as CulturalPreference },
+            { label: t('us_accent'), value: 'US' as CulturalPreference },
+          ].map((cp) => (
+            <ModalOption
               key={cp.value}
-              style={[styles.modalOption, culturalPreference === cp.value && styles.modalOptionSelected]}
+              label={cp.label}
+              isSelected={culturalPreference === cp.value}
               onPress={() => {
                 setCulturalPreference(cp.value);
                 setCulturalPreferenceModalVisible(false);
               }}
-            >
-              <ThemedText
-                style={[
-                  dynamicStyles.modalOptionText, 
-                  culturalPreference === cp.value && dynamicStyles.modalOptionTextSelected
-                ]}
-              >
-                {cp.label}
-              </ThemedText>
-            </TouchableOpacity>
+            />
           ))}
         </ScrollView>
       </AnimatedModal>
 
+      {/* Main Content */}
       <ScrollView style={styles.container}>
+        {/* Account Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('account')}
         </ThemedText>
@@ -957,14 +791,13 @@ export default function SettingsScreen() {
         <SettingRow 
           label={t('edit_profile')} 
           onPress={() => router.push('/edit-profile')} 
-          hasArrow 
         />
         <SettingRow 
           label={t('my_privacy')} 
           onPress={() => router.push('/my-privacy')} 
-          hasArrow 
         />
 
+        {/* Voice & Audio Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('voice_audio')}
         </ThemedText>
@@ -977,9 +810,9 @@ export default function SettingsScreen() {
           label={t('accent')}
           value={accent === 'indian' ? t('indian') : 'US'}
           onPress={() => setAccentModalVisible(true)}
-          hasArrow
         />
 
+        {/* Language Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('language')}
         </ThemedText>
@@ -987,19 +820,19 @@ export default function SettingsScreen() {
           label={t('main_language')}
           value={t(language.toLowerCase())}
           onPress={() => setLanguageModalVisible(true)}
-          hasArrow
         />
 
+        {/* Country Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('country')}
         </ThemedText>
         <SettingRow
           label={t('country')}
-          value={t(country.toLowerCase())}
+          value={country === 'US' ? t('us_country') : t(country.toLowerCase())}
           onPress={() => setCountryModalVisible(true)}
-          hasArrow
         />
 
+        {/* Cultural Preference Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('cultural_preference')}
         </ThemedText>
@@ -1007,20 +840,18 @@ export default function SettingsScreen() {
           label={t('cultural_preference')}
           value={t(culturalPreference)}
           onPress={() => setCulturalPreferenceModalVisible(true)}
-          hasArrow
         />
 
+        {/* Text Size Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('text_size')}
         </ThemedText>
         <View style={styles.textSizeRow}>
-          {(['Small', 'Medium', 'Large'] as TextSizeType[]).map((size) => (
+          {TEXT_SIZE_OPTIONS.map((size) => (
             <TouchableOpacity
               key={size}
               style={[styles.textSizeButton, textSize === size && styles.textSizeButtonActive]}
-              onPress={() => {
-                setTextSize(size);
-              }}
+              onPress={() => setTextSize(size)}
             >
               <ThemedText 
                 style={[
@@ -1038,6 +869,7 @@ export default function SettingsScreen() {
           ))}
         </View>
 
+        {/* Timezone Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('timezone')}
         </ThemedText>
@@ -1045,18 +877,16 @@ export default function SettingsScreen() {
           label={t('current_timezone')}
           value={getCurrentTimezoneDisplay()}
           onPress={() => setTimezoneModalVisible(true)}
-          hasArrow
           valueFontSize={textSize === 'Large' ? 12 : getFontSize() - 2}
-          labelFontSize={textSize === 'Large' ? 16 : getFontSize()}
         />
 
+        {/* Support Section */}
         <ThemedText type="title" style={[styles.sectionTitleMain, { fontSize: getFontSize() + 4 }]}>
           {t('support')}
         </ThemedText>
         <SettingRow
           label={t('help_center')}
           onPress={() => router.push('/help-center')}
-          hasArrow
           icon={
             <Ionicons
               name="logo-whatsapp"
@@ -1069,23 +899,28 @@ export default function SettingsScreen() {
         <SettingRow 
           label={t('about_aayu')} 
           onPress={() => router.push('/about-aayu')} 
-          hasArrow 
         />
-<TouchableOpacity style={styles.logout} onPress={handleLogout}>
-  <View style={{justifyContent: 'center', alignItems: 'center', marginTop: 5}}>
-    <Image
-      source={require('../../assets/images/logout.png')}
-      style={{ width: 24, height: 24, tintColor: '#F50000' }}
-    />
-  </View>
-  <ThemedText style={[styles.logoutText, { fontSize: getFontSize() + 4 }]}>
-    {t('logout')}
-  </ThemedText>
-</TouchableOpacity>
+
+        {/* Logout Button */}
+        <TouchableOpacity style={styles.logout} onPress={() => setLogoutModalVisible(true)}>
+          <View style={{ justifyContent: 'center', alignItems: 'center', marginTop: 5 }}>
+            <Image
+              source={require('../../assets/images/logout.png')}
+              style={{ width: 24, height: 24, tintColor: '#F50000' }}
+            />
+          </View>
+          <ThemedText style={[styles.logoutText, { fontSize: getFontSize() + 4 }]}>
+            {t('logout')}
+          </ThemedText>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+// ============================================================================
+// STYLES
+// ============================================================================
 
 const styles = StyleSheet.create({
   safeAreaContainer: {
@@ -1096,7 +931,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
-    marginTop: -40,
+    marginTop: -38,
   },
   container: {
     flex: 1,
@@ -1137,13 +972,11 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     lineHeight: 30,
   },
-  saveButtonActive: {},
   saveButtonText: {
     color: '#6c63ff',
     fontWeight: '600',
     paddingTop: 8,
   },
-  saveButtonTextActive: {},
   sectionTitleMain: {
     marginTop: 20,
     marginBottom: 0,
@@ -1286,21 +1119,5 @@ const styles = StyleSheet.create({
   timezoneOffset: {
     color: '#666',
     fontSize: 14,
-  },
-  unsavedChangesIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: '#fff3e0',
-    borderRadius: 8,
-    marginVertical: 16,
-    gap: 8,
-  },
-  unsavedChangesText: {
-    color: '#ff9800',
-    fontSize: 14,
-    fontWeight: '600',
   },
 });

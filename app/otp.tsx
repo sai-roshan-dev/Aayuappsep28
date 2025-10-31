@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import {
   View,
   TextInput,
@@ -8,279 +8,452 @@ import {
   ActivityIndicator,
   Keyboard,
   Image,
+  NativeSyntheticEvent,
+  TextInputKeyPressEventData,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { Ionicons } from '@expo/vector-icons';
 import { useLanguage } from '../context/LanguageContext';
 import { useTextSize, TextSizeType } from '../context/TextSettingsContext';
+import { logger } from '@/utils/logger';
 import { ThemedText } from '../components/ThemedText';
 import { useOTPAuthMutation, useAuthMutation } from '../hooks/useAuthMutation';
 
 type ErrorType = 'wrong_otp' | 'invalid_otp' | 'incomplete_otp' | 'empty_otp' | null;
 
+type OTPVerificationPayload = {
+  phone_number: string;
+  otp_code: string;
+};
+
+type SettingsPayload = {
+  language?: string;
+  font_size?: string;
+};
+
+type FontSizes = {
+  largeTitle: { fontSize: number };
+  title: { fontSize: number };
+  subtitle: { fontSize: number };
+  body: { fontSize: number };
+  error: { fontSize: number };
+};
+
+const OTP_LENGTH = 4;
+const FOCUS_DELAY = 100;
+
+const FONT_SIZE_MULTIPLIERS = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+} as const;
+
+const BASE_FONT_SIZES = {
+  largeTitle: 28,
+  title: 22,
+  subtitle: 18,
+  body: 16,
+  error: 14,
+} as const;
+
+const LINE_HEIGHT_MULTIPLIER = 1.3;
+
+const API_URL = 'https://bot.swarnaayu.com/user/settings/';
+
+const SECURE_STORE_KEYS = {
+  token: 'token',
+  phoneNumber: 'phone_number',
+  name: 'name',
+  isLoggedIn: 'isLoggedIn',
+  pendingLanguage: 'pending_language_selection',
+  pendingFontSize: 'pending_font_size',
+} as const;
+
+const COLORS = {
+  primary: '#6c63ff',
+  error: '#F50000',
+  text: '#333333',
+  textDark: '#222',
+  textPrimary: '#000000',
+  white: '#ffffff',
+  background: '#ffffff',
+} as const;
+
+const OTP_INPUT_SIZE = 46;
+
+const ICON_SIZE = {
+  width: 80,
+  height: 80,
+  borderRadius: 40,
+} as const;
+
+const calculateFontSizes = (textSize: TextSizeType): FontSizes => {
+  const multiplier = FONT_SIZE_MULTIPLIERS[textSize];
+  return {
+    largeTitle: { fontSize: Math.round(BASE_FONT_SIZES.largeTitle * multiplier) },
+    title: { fontSize: Math.round(BASE_FONT_SIZES.title * multiplier) },
+    subtitle: { fontSize: Math.round(BASE_FONT_SIZES.subtitle * multiplier) },
+    body: { fontSize: Math.round(BASE_FONT_SIZES.body * multiplier) },
+    error: { fontSize: Math.round(BASE_FONT_SIZES.error * multiplier) },
+  };
+};
+
+const isValidOTPDigit = (text: string): boolean => /^\d$/.test(text);
+
+const isValidOTPCode = (code: string): boolean => /^\d{4}$/.test(code);
+
+const mapLanguageToAPIFormat = (language: string): string => {
+  return language === 'English' ? 'en' : 'hi';
+};
+
 export default function OtpScreen() {
-  const [otp, setOtp] = useState<string[]>(['', '', '', '']);
+  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
   const [errorType, setErrorType] = useState<ErrorType>(null);
   const inputRefs = useRef<Array<TextInput | null>>([]);
+  
   const { phoneNumber } = useLocalSearchParams();
   const phone = Array.isArray(phoneNumber) ? phoneNumber[0] : phoneNumber;
+  
   const router = useRouter();
   const { mutate, isPending: isVerifying } = useOTPAuthMutation('login');
   const { mutate: resendOtp, isPending: isResending } = useAuthMutation('login');
   const { t, setLanguage } = useLanguage();
   const { textSize, setTextSize } = useTextSize();
 
-  const syncPendingSettingsToAPI = async (token: string) => {
-    try {
-      console.log('OTP-SYNC: Starting post-login settings sync...');
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+
+  const clearOtpAndFocusFirst = useCallback(() => {
+    setOtp(Array(OTP_LENGTH).fill(''));
+    setTimeout(() => {
+      inputRefs.current[0]?.focus();
+    }, FOCUS_DELAY);
+  }, []);
+
+  const clearError = useCallback(() => {
+    if (errorType) {
+      setErrorType(null);
+    }
+  }, [errorType]);
+
+  const saveUserDataToSecureStore = useCallback(async (userData: any) => {
+    await Promise.all([
+      SecureStore.setItemAsync(SECURE_STORE_KEYS.token, userData.access_token),
+      SecureStore.setItemAsync(SECURE_STORE_KEYS.phoneNumber, userData.user.phone_number),
+      SecureStore.setItemAsync(SECURE_STORE_KEYS.name, userData.user.full_name),
+      SecureStore.setItemAsync(SECURE_STORE_KEYS.isLoggedIn, 'true'),
+    ]);
+  }, []);
+
+  const getPendingSettings = useCallback(async () => {
+    const [pendingLanguage, pendingFontSize] = await Promise.all([
+      SecureStore.getItemAsync(SECURE_STORE_KEYS.pendingLanguage),
+      SecureStore.getItemAsync(SECURE_STORE_KEYS.pendingFontSize),
+    ]);
+    return { pendingLanguage, pendingFontSize };
+  }, []);
+
+  const buildSettingsPayload = useCallback(
+    (pendingLanguage: string | null, pendingFontSize: string | null): SettingsPayload => {
+      const payload: SettingsPayload = {};
       
-      const [pendingLanguage, pendingFontSize] = await Promise.all([
-        SecureStore.getItemAsync('pending_language_selection'),
-        SecureStore.getItemAsync('pending_font_size')
-      ]);
-
-      console.log(`OTP-SYNC: Found pending language: '${pendingLanguage}'`);
-      console.log(`OTP-SYNC: Found pending font size: '${pendingFontSize}'`);
-
-      if ((!pendingLanguage && !pendingFontSize) || !token) {
-        console.log('OTP-SYNC: No pending settings found to sync.');
-        return;
-      }
-
-      const payload: { language?: string; font_size?: string } = {};
-
       if (pendingLanguage) {
-        payload.language = pendingLanguage === 'English' ? 'en' : 'hi';
+        payload.language = mapLanguageToAPIFormat(pendingLanguage);
       }
       if (pendingFontSize) {
         payload.font_size = pendingFontSize.toLowerCase();
       }
       
-      console.log('OTP-SYNC: Sending combined payload to API:', payload);
+      return payload;
+    },
+    []
+  );
 
-      const response = await fetch('https://bot.swarnaayu.com/user/settings/', {
+  const syncSettingsToAPI = useCallback(
+    async (token: string, payload: SettingsPayload) => {
+      const response = await fetch(API_URL, {
         method: 'POST',
-        headers: { 'Authorization': `Token ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Token ${token}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify(payload),
       });
 
-      if (response.ok) {
-        console.log('OTP-SYNC: Settings successfully synced to API.');
-
-        if (pendingLanguage) {
-          await setLanguage(pendingLanguage as 'English' | 'Hindi');
-          console.log(`OTP-SYNC: Language context permanently set to '${pendingLanguage}'`);
-        }
-        if (pendingFontSize) {
-          await setTextSize(pendingFontSize as TextSizeType);
-          console.log(`OTP-SYNC: Font size context permanently set to '${pendingFontSize}'`);
-        }
-
-        const cleanupTasks = [];
-        if (pendingLanguage) cleanupTasks.push(SecureStore.deleteItemAsync('pending_language_selection'));
-        if (pendingFontSize) cleanupTasks.push(SecureStore.deleteItemAsync('pending_font_size'));
-        await Promise.all(cleanupTasks);
-        console.log('OTP-SYNC: Cleaned up all pending keys.');
-
-      } else {
+      if (!response.ok) {
         const errorData = await response.text();
-        console.error('OTP-SYNC: API sync failed:', errorData);
+        throw new Error(errorData);
       }
-    } catch (error) {
-      console.error('OTP-SYNC: Error during settings sync:', error);
-    }
-  };
 
-  const clearOtpAndFocusFirst = () => {
-    setOtp(['', '', '', '']);
-    setTimeout(() => {
-      inputRefs.current[0]?.focus();
-    }, 100);
-  };
+      return response;
+    },
+    []
+  );
 
-  const handleSubmit = () => {
-    if (isVerifying) return;
-    
-    const code = otp.join('');
-    
-    // Validation before API call
+  const updateContextSettings = useCallback(
+    async (pendingLanguage: string | null, pendingFontSize: string | null) => {
+      if (pendingLanguage) {
+          await setLanguage(pendingLanguage as 'English' | 'Hindi');
+          logger.debug(`OTP-SYNC: Language context permanently set to '${pendingLanguage}'`);
+      }
+      if (pendingFontSize) {
+  await setTextSize(pendingFontSize as TextSizeType);
+  logger.debug(`OTP-SYNC: Font size context permanently set to '${pendingFontSize}'`);
+      }
+    },
+    [setLanguage, setTextSize]
+  );
+
+  const cleanupPendingSettings = useCallback(
+    async (pendingLanguage: string | null, pendingFontSize: string | null) => {
+  const cleanupTasks = [];
+      if (pendingLanguage) {
+        cleanupTasks.push(SecureStore.deleteItemAsync(SECURE_STORE_KEYS.pendingLanguage));
+      }
+      if (pendingFontSize) {
+        cleanupTasks.push(SecureStore.deleteItemAsync(SECURE_STORE_KEYS.pendingFontSize));
+      }
+      await Promise.all(cleanupTasks);
+  logger.debug('OTP-SYNC: Cleaned up all pending keys.');
+    },
+    []
+  );
+
+  const syncPendingSettingsToAPI = useCallback(
+    async (token: string) => {
+      try {
+  logger.debug('OTP-SYNC: Starting post-login settings sync...');
+
+        const { pendingLanguage, pendingFontSize } = await getPendingSettings();
+
+  logger.debug(`OTP-SYNC: Found pending language: '${pendingLanguage}'`);
+  logger.debug(`OTP-SYNC: Found pending font size: '${pendingFontSize}'`);
+
+        if ((!pendingLanguage && !pendingFontSize) || !token) {
+          logger.debug('OTP-SYNC: No pending settings found to sync.');
+          return;
+        }
+
+        const payload = buildSettingsPayload(pendingLanguage, pendingFontSize);
+  logger.debug('OTP-SYNC: Sending combined payload to API:', payload);
+
+        await syncSettingsToAPI(token, payload);
+  logger.debug('OTP-SYNC: Settings successfully synced to API.');
+
+        await updateContextSettings(pendingLanguage, pendingFontSize);
+        await cleanupPendingSettings(pendingLanguage, pendingFontSize);
+        } catch (error) {
+        logger.error('OTP-SYNC: Error during settings sync:', error);
+      }
+    },
+    [
+      getPendingSettings,
+      buildSettingsPayload,
+      syncSettingsToAPI,
+      updateContextSettings,
+      cleanupPendingSettings,
+    ]
+  );
+
+  const validateOTP = useCallback((code: string): ErrorType => {
     if (code.length === 0) {
-      setErrorType('empty_otp');
-      clearOtpAndFocusFirst();
-      return;
+      return 'empty_otp';
     }
-    
-    if (code.length < 4) {
-      setErrorType('incomplete_otp');
-      clearOtpAndFocusFirst();
-      return;
+    if (code.length < OTP_LENGTH) {
+      return 'incomplete_otp';
     }
-    
-    // Check for non-numeric characters
-    if (!/^\d{4}$/.test(code)) {
-      setErrorType('invalid_otp');
-      clearOtpAndFocusFirst();
-      return;
+    if (!isValidOTPCode(code)) {
+      return 'invalid_otp';
     }
-    
-    const data = { phone_number: phone, otp_code: code };
+    return null;
+  }, []);
 
-    console.log('OTP Verification Params:', data);
+  const handleSubmit = useCallback(() => {
+    if (isVerifying) return;
+
+    const code = otp.join('');
+    const validationError = validateOTP(code);
+
+    if (validationError) {
+      setErrorType(validationError);
+      clearOtpAndFocusFirst();
+      return;
+    }
+
+    const data: OTPVerificationPayload = {
+      phone_number: phone,
+      otp_code: code,
+    };
+
+  logger.debug('OTP Verification Params:', data);
 
     mutate(data, {
       onSuccess: async (res) => {
         try {
-          console.log('OTP verification successful:', res);
-          setErrorType(null); // Clear any errors
-          await Promise.all([
-            SecureStore.setItemAsync('token', res.access_token),
-            SecureStore.setItemAsync('phone_number', res.user.phone_number),
-            SecureStore.setItemAsync('name', res.user.full_name),
-            SecureStore.setItemAsync('isLoggedIn', 'true'),
-          ]);
-          
+          logger.debug('OTP verification successful:', res);
+          setErrorType(null);
+
+          await saveUserDataToSecureStore(res);
           await syncPendingSettingsToAPI(res.access_token);
-          
+
           router.replace('/(app)');
         } catch (error) {
-          console.error('Error in post-login process:', error);
+          logger.error('Error in post-login process:', error);
           Alert.alert(t('error'), t('failed_login'));
         }
       },
-      onError: (error: any) => {
-        console.error('OTP Mutation Error:', error);
+        onError: (error: any) => {
+        logger.error('OTP Mutation Error:', error);
         setErrorType('wrong_otp');
         clearOtpAndFocusFirst();
       },
     });
-  };
+  }, [
+    isVerifying,
+    otp,
+    phone,
+    validateOTP,
+    clearOtpAndFocusFirst,
+    mutate,
+    saveUserDataToSecureStore,
+    syncPendingSettingsToAPI,
+    router,
+    t,
+  ]);
 
-  const fontSizes = useMemo(() => {
-    const multipliers = { Small: 0.875, Medium: 1.0, Large: 1.125 };
-    const multiplier = multipliers[textSize];
-    return {
-      largeTitle: { fontSize: Math.round(28 * multiplier) },
-      title: { fontSize: Math.round(24 * multiplier) },
-      subtitle: { fontSize: Math.round(18 * multiplier) },
-      body: { fontSize: Math.round(16 * multiplier) },
-      error: { fontSize: Math.round(12 * multiplier) },
-    };
-  }, [textSize]);
+  const handleChange = useCallback(
+    (text: string, index: number) => {
+      clearError();
 
-  const handleChange = (text: string, index: number) => {
-    // Clear error when user starts typing
-    if (errorType) {
-      setErrorType(null);
-    }
-    
-    if (/^\d$/.test(text)) {
-      const newOtp = [...otp];
-      newOtp[index] = text;
-      setOtp(newOtp);
-      if (index < otp.length - 1) {
-        inputRefs.current[index + 1]?.focus();
-      } else {
-        Keyboard.dismiss();
-      }
-    }
-  };
-
-  const handleKeyPress = (e: any, index: number) => {
-    if (e.nativeEvent.key === 'Backspace') {
-      // Clear error when user starts typing
-      if (errorType) {
-        setErrorType(null);
-      }
-      
-      const newOtp = [...otp];
-      if (otp[index]) {
-        newOtp[index] = '';
+      if (isValidOTPDigit(text)) {
+        const newOtp = [...otp];
+        newOtp[index] = text;
         setOtp(newOtp);
-      } else if (index > 0) {
-        inputRefs.current[index - 1]?.focus();
-      }
-    }
-  };
-  
-  const handleResendOtp = () => {
-    if (isResending) return;
-    setErrorType(null); // Clear errors on resend
-    setOtp(['', '', '', '']); // Clear OTP inputs
-    resendOtp({ phoneNumber: phone }, {
-      onSuccess: () => {
-        // No message displayed - silent success
-        inputRefs.current[0]?.focus();
-      },
-      onError: () => {
-        // No message displayed - silent failure
-        console.error('Failed to resend OTP');
-      },
-    });
-  };
 
-  const dynamicStyles = StyleSheet.create({
-    titleText: { 
-      ...fontSizes.largeTitle, 
-      fontWeight: '600', 
-      color: '#6c63ff', 
-      marginBottom: 16, 
-      textAlign: 'center',
-      lineHeight: Math.round(fontSizes.largeTitle.fontSize * 1.3)
+        if (index < otp.length - 1) {
+          inputRefs.current[index + 1]?.focus();
+        } else {
+          Keyboard.dismiss();
+        }
+      }
     },
-    subtitleText: { 
-      ...fontSizes.body, 
-      color: '#333333', 
-      textAlign: 'center', 
-      marginBottom: 40, 
-      fontWeight: '400'
+    [otp, clearError]
+  );
+
+  const handleKeyPress = useCallback(
+    (e: NativeSyntheticEvent<TextInputKeyPressEventData>, index: number) => {
+      if (e.nativeEvent.key === 'Backspace') {
+        clearError();
+
+        const newOtp = [...otp];
+        if (otp[index]) {
+          newOtp[index] = '';
+          setOtp(newOtp);
+        } else if (index > 0) {
+          inputRefs.current[index - 1]?.focus();
+        }
+      }
     },
-    otpInput: { 
-      width: 60, 
-      height: 60, 
-      borderWidth: 1, 
-      borderColor: errorType ? '#F50000' : '#000000', 
-      borderRadius: 8, 
-      textAlign: 'center', 
-      ...fontSizes.title, 
-      color: '#000000',
-    },
-    errorText: {
-      ...fontSizes.error,
-      color: '#F50000',
-      textAlign: 'center',
-      fontWeight: '400',
-    },
-    verifyButtonText: { 
-      ...fontSizes.subtitle, 
-      color: '#ffffff', 
-      fontWeight: '700' 
-    },
-    resendText: { 
-      ...fontSizes.body, 
-      textAlign: 'center', 
-      color: '#333333', 
-      fontWeight: '300'
-    },
-    resendLink: { 
-      color: '#6c63ff', 
-      fontWeight: '400' 
-    },
-  });
+    [otp, clearError]
+  );
+
+  const handleResendOtp = useCallback(() => {
+    if (isResending) return;
+
+    setErrorType(null);
+    setOtp(Array(OTP_LENGTH).fill(''));
+
+    resendOtp(
+      { phoneNumber: phone },
+      {
+        onSuccess: () => {
+          inputRefs.current[0]?.focus();
+        },
+        onError: () => {
+          logger.error('Failed to resend OTP');
+        },
+      }
+    );
+  }, [isResending, phone, resendOtp]);
+
+  const handleBackPress = useCallback(() => {
+    router.back();
+  }, [router]);
+
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        titleText: {
+          ...fontSizes.largeTitle,
+          fontWeight: '600',
+          color: COLORS.primary,
+          marginBottom: 4,
+          textAlign: 'center',
+          lineHeight: Math.round(fontSizes.largeTitle.fontSize * LINE_HEIGHT_MULTIPLIER),
+        },
+        subtitleText: {
+          ...fontSizes.body,
+          color: COLORS.text,
+          textAlign: 'center',
+          marginBottom: 32,
+          fontWeight: '400',
+        },
+        otpInput: {
+          width: OTP_INPUT_SIZE,
+          height: OTP_INPUT_SIZE,
+          borderWidth: 1,
+          borderColor: errorType ? COLORS.error : COLORS.textPrimary,
+          borderRadius: 8,
+          textAlign: 'center',
+          paddingTop: 0,
+          paddingBottom: 0,
+          paddingLeft: 0,
+          paddingRight: 0,
+          textAlignVertical: 'center',
+          ...fontSizes.title,
+          color: COLORS.textPrimary,
+        },
+        errorText: {
+          ...fontSizes.error,
+          color: COLORS.error,
+          textAlign: 'center',
+          fontWeight: '400',
+          paddingTop: 10,
+        },
+        verifyButtonText: {
+          ...fontSizes.subtitle,
+          color: COLORS.white,
+          fontWeight: '700',
+        },
+        resendText: {
+          ...fontSizes.body,
+          textAlign: 'center',
+          color: COLORS.text,
+          fontWeight: '300',
+        },
+        resendLink: {
+          color: COLORS.primary,
+          fontWeight: '500',
+        },
+      }),
+    [fontSizes, errorType]
+  );
 
   return (
     <View style={styles.container}>
-      
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="chevron-back-outline" size={28} color="#222" />
-        </TouchableOpacity>
-      
+      <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
+        <Ionicons name="chevron-back-outline" size={28} color={COLORS.textDark} />
+      </TouchableOpacity>
+
       <View style={styles.content}>
         <Image source={require('../assets/images/otp-icon.png')} style={styles.securityIconImage} />
-        <ThemedText type="title" style={dynamicStyles.titleText}>{t('enter_otp')}</ThemedText>
+        <ThemedText type="title" style={dynamicStyles.titleText}>
+          {t('enter_otp')}
+        </ThemedText>
         <ThemedText type="subtitle" style={dynamicStyles.subtitleText}>
           {t('verification_code_sent')} {phone}
         </ThemedText>
+
         <View style={styles.otpContainer}>
           {otp.map((digit, index) => (
             <TextInput
@@ -296,34 +469,29 @@ export default function OtpScreen() {
             />
           ))}
         </View>
-        
-        {/* Error Message Container - Fixed height to prevent layout shift */}
-        <View style={styles.errorContainer}>
-          {errorType && (
-            <ThemedText style={dynamicStyles.errorText}>
-              {t(errorType)}
-            </ThemedText>
-          )}
-        </View>
-        
+
+        {errorType && (
+          <View style={styles.errorContainer}>
+            <ThemedText style={dynamicStyles.errorText}>{t(errorType)}</ThemedText>
+          </View>
+        )}
+
         <TouchableOpacity
           style={styles.verifyButton}
           onPress={handleSubmit}
           disabled={isVerifying}
         >
           {isVerifying ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={COLORS.white} />
           ) : (
             <ThemedText style={dynamicStyles.verifyButtonText}>{t('verify')}</ThemedText>
           )}
         </TouchableOpacity>
+
         <View style={styles.resendContainer}>
           <ThemedText style={dynamicStyles.resendText}>
             {t('did_not_receive_otp')}{' '}
-            <ThemedText
-              style={dynamicStyles.resendLink}
-              onPress={handleResendOtp}
-            >
+            <ThemedText style={dynamicStyles.resendLink} onPress={handleResendOtp}>
               {isResending ? t('resending') : t('resend_otp')}
             </ThemedText>
           </ThemedText>
@@ -334,9 +502,9 @@ export default function OtpScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#ffffff' 
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
   },
   backButton: {
     width: 24,
@@ -351,35 +519,35 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingTop: 100,
+    paddingTop: 130,
   },
   securityIconImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    marginBottom: 32,
+    width: ICON_SIZE.width,
+    height: ICON_SIZE.height,
+    borderRadius: ICON_SIZE.borderRadius,
+    marginBottom: 15,
   },
   otpContainer: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     width: '100%',
-  
+    marginBottom: 30,
   },
   errorContainer: {
-    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
+    marginTop: -25,
+    marginBottom: 30,
   },
   verifyButton: {
-    backgroundColor: '#6c63ff',
+    backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
     marginBottom: 32,
     width: '100%',
     height: 60,
-    marginTop: 17,
   },
   resendContainer: {
     alignItems: 'center',

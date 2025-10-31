@@ -1,93 +1,10 @@
-// import { isToday, isYesterday, parseISO } from 'date-fns';
+/**
+ * @file timestampfomat.tsx
+ * Utility for formatting chat timestamps with localization support
+ * Handles UTC to local timezone conversion and i18n formatting
+ */
 
-// export const formatISTTime = (date: Date): string => {
-//   return date.toLocaleTimeString('en-IN', {
-//     hour: '2-digit',
-//     minute: '2-digit',
-//     hour12: true,
-//     timeZone: 'Asia/Kolkata',
-//   });
-// };
-
-// export const formatChatTimestamp = (isoString: string): string => {
-//   const date = parseISO(isoString);
-
-//   if (isToday(date)) {
-//     return `Today at ${formatISTTime(date)}`;
-//   }
-
-//   if (isYesterday(date)) {
-//     return `Yesterday at ${formatISTTime(date)}`;
-//   }
-
-//   const formattedDate = date.toLocaleDateString('en-IN', {
-//     month: 'short',
-//     day: 'numeric',
-//     timeZone: 'Asia/Kolkata',
-//   });
-
-//   return `${formattedDate} at ${formatISTTime(date)}`;
-// };
-
-
-import { isToday, isYesterday } from 'date-fns';
-
-// export const formatChatTimestamp = (isoString: string): string => {
-//   const utcDate = new Date(isoString);
-
-//   // Add 5 hours 30 minutes to convert UTC to IST
-//   const istOffsetMs = 5.5 * 60 * 60 * 1000;
-//   const istDate = new Date(utcDate.getTime() + istOffsetMs);
-
-//   // Format time
-//   const hours = istDate.getHours();
-//   const minutes = istDate.getMinutes();
-//   const formattedTime = `${(hours % 12 || 12).toString().padStart(2, '0')}:${minutes
-//     .toString()
-//     .padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`;
-
-//   if (isToday(istDate)) {
-//     return `Today at ${formattedTime}`;
-//   }
-
-//   if (isYesterday(istDate)) {
-//     return `Yesterday at ${formattedTime}`;
-//   }
-
-//   const day = istDate.getDate();
-//   const month = istDate.toLocaleString('default', { month: 'short' });
-
-//   return `${day} ${month} at ${formattedTime}`;
-// };
-
-  
-//import { isToday, isYesterday } from 'date-fns';
-
-//import { isToday, isYesterday } from 'date-fns';
-
-// export const formatChatTimestamp = (input: string | Date): string => {
-//   const date = new Date(input);
-
-//   // Format time in device's local time zone
-//   const formatter = new Intl.DateTimeFormat(undefined, {
-//     hour: '2-digit',
-//     minute: '2-digit',
-//     hour12: true,
-//   });
-
-//   const formattedTime = formatter.format(date);
-
-//   if (isToday(date)) return `Today at ${formattedTime}`;
-//   if (isYesterday(date)) return `Yesterday at ${formattedTime}`;
-
-//   const day = date.getDate();
-//   const month = date.toLocaleString(undefined, { month: 'short' });
-
-//   return `${day} ${month} at ${formattedTime}`;
-// };
-
-
-//import { isToday, isYesterday } from 'date-fns';
+import { logger } from '@/utils/logger';
 
 type Language = 'English' | 'Hindi';
 
@@ -105,7 +22,7 @@ export const formatChatTimestamp = (
 ): string => {
   // Handle undefined or null input
   if (!input) {
-    console.warn('No timestamp provided to formatChatTimestamp');
+    logger.warn('No timestamp provided to formatChatTimestamp');
     return t('invalid_date');
   }
 
@@ -125,13 +42,13 @@ export const formatChatTimestamp = (
       date = new Date(input + 'Z');
     }
   } else {
-    console.error('Invalid input type provided to formatChatTimestamp:', typeof input);
+    logger.error('Invalid input type provided to formatChatTimestamp:', typeof input);
     return t('invalid_date');
   }
   
   // Check if the date is valid
   if (isNaN(date.getTime())) {
-    console.error('Invalid date provided to formatChatTimestamp:', input);
+    logger.error('Invalid date provided to formatChatTimestamp:', input);
     return t('invalid_date');
   }
   
@@ -172,13 +89,12 @@ export const formatChatTimestamp = (
   return `${day} ${month} ${t('at')} ${formattedTime}`;
 };
 
-// Example usage:
-// const utcString = "2023-12-25T12:00:00"; // UTC time from backend
-// console.log(formatChatTimestamp(utcString)); // Will show in IST (UTC+5:30)
-// console.log(formatChatTimestamp(new Date())); // Current time in local timezone
+// Examples showing different use cases (commented out to avoid production logging):
+/*
+const utcString = '2023-12-25T12:00:00Z';
+logger.debug(formatChatTimestamp(utcString, t => t, 'English')); // Will show in local timezone
 
-// Example usage:
-// const now = new Date();
-// console.log(formatChatTimestamp(now)); // Today at 5:30 PM
-// console.log(formatChatTimestamp(new Date(now.getTime() - 86400000))); // Yesterday at 5:30 PM
-// console.log(formatChatTimestamp('2023-12-25T12:00:00Z')); // 25 Dec at 5:30 PM (depending on your time zone)
+const now = new Date();
+logger.debug(formatChatTimestamp(now, t => t, 'English')); // Today at 5:30 PM
+logger.debug(formatChatTimestamp(new Date(now.getTime() - 86400000), t => t, 'English')); // Yesterday at 5:30 PM
+*/

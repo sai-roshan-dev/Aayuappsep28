@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
+import { logger } from '@/utils/logger';
 
 type Language = 'English' | 'Hindi';
 
@@ -300,6 +301,7 @@ const translations: Translations = {
     "10": "Nov",
     "11": "Dec"
 },
+"loading_messages": "Loading earlier messages",
 //OTP screen error message key values 
 'wrong_otp': "Wrong OTP entered",
 'invalid_otp': "Invalid OTP. Please try again",
@@ -391,6 +393,7 @@ const translations: Translations = {
       microphone_off: 'माइक्रोफोन बंद है',
     },
     // Settings
+
     'Select your language':'अपनी भाषा का चयन करें',
     'settings': 'सेटिंग्स',
     'account': 'खाता',
@@ -632,6 +635,7 @@ const translations: Translations = {
   "save_settings": "सेटिंग्स सहेजें",
   "back_button": "वापस",
   //chatscreen messages
+  "loading_messages": "पहले के संदेश लोड हो रहे हैं",
   "today": "आज",
 "yesterday": "कल",
 "at": "को",
@@ -763,30 +767,42 @@ const translations: Translations = {
   }
 };
 
-export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+interface LanguageProviderProps {
+  children: ReactNode;
+}
+
+export const LanguageProvider: React.FC<LanguageProviderProps> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>('English');
 
   useEffect(() => {
-    // Load saved language preference
-    const loadLanguage = async () => {
-      try {
-        const savedLanguage = await SecureStore.getItemAsync('language');
-        if (savedLanguage && (savedLanguage === 'English' || savedLanguage === 'Hindi')) {
-          setLanguageState(savedLanguage as Language);
-        }
-      } catch (error) {
-        console.error('Error loading language preference:', error);
-      }
-    };
-    loadLanguage();
+    void loadLanguage();
   }, []);
 
-  const setLanguage = async (lang: Language) => {
+  const loadLanguage = async (): Promise<void> => {
+    try {
+      const savedLanguage = await SecureStore.getItemAsync('language');
+      if (savedLanguage && (savedLanguage === 'English' || savedLanguage === 'Hindi')) {
+        setLanguageState(savedLanguage as Language);
+        logger.debug('Loaded language preference:', { language: savedLanguage });
+      }
+    } catch (error) {
+      logger.error('Error loading language preference:', error);
+    }
+  };
+
+  const setLanguage = async (lang: Language): Promise<void> => {
+    if (lang !== 'English' && lang !== 'Hindi') {
+      logger.error('Invalid language:', { language: lang });
+      throw new Error('Invalid language');
+    }
+
     try {
       await SecureStore.setItemAsync('language', lang);
       setLanguageState(lang);
+      logger.debug('Language preference updated:', { language: lang });
     } catch (error) {
-      console.error('Error saving language preference:', error);
+      logger.error('Error saving language preference:', error);
+      throw new Error('Failed to save language preference');
     }
   };
 

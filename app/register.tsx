@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Keyboard,
   SafeAreaView,
   TextInputProps,
+  Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthMutation } from '../hooks/useAuthMutation';
@@ -22,36 +23,10 @@ import { useTextSize } from '@/context/TextSettingsContext';
 import CustomCountryPicker from '@/components/CustomCountryPicker';
 import Animated from 'react-native-reanimated';
 
-// Simple Country type definition
-type Country = { cca2: string; callingCode: string; flag: string };
-
-// Phone length configuration by country code
-const PHONE_LENGTHS: Record<string, { min: number; max: number }> = {
-  'IN': { min: 10, max: 10 },  // India
-  'US': { min: 10, max: 10 },  // USA
-  'CA': { min: 10, max: 10 },  // Canada
-  'GB': { min: 10, max: 10 },  // UK
-  'AU': { min: 9, max: 9 },    // Australia
-  'BR': { min: 10, max: 11 },  // Brazil
-  'DE': { min: 10, max: 11 },  // Germany
-  'FR': { min: 9, max: 9 },    // France
-  'IT': { min: 9, max: 10 },   // Italy
-  'MX': { min: 10, max: 10 },  // Mexico
-  'JP': { min: 10, max: 10 },  // Japan
-  'RU': { min: 10, max: 10 },  // Russia
-  'ZA': { min: 9, max: 9 },    // South Africa
-  'TR': { min: 10, max: 10 },  // Turkey
-  'AR': { min: 10, max: 10 },  // Argentina
-  'EG': { min: 10, max: 10 },  // Egypt
-  'ID': { min: 9, max: 12 },   // Indonesia
-};
-
-const PLACEHOLDER_FONT_SIZE = 12;
-
-const getInputFontSize = (textSize: 'Small' | 'Medium' | 'Large') => {
-  const baseSize = 16;
-  const multipliers = { Small: 0.875, Medium: 1.0, Large: 1.125 };
-  return Math.round(baseSize * multipliers[textSize]);
+type Country = { 
+  cca2: string; 
+  callingCode: string; 
+  flag: string;
 };
 
 type FormData = {
@@ -61,11 +36,143 @@ type FormData = {
   phoneNumber: string;
 };
 
-const defaultValues: FormData = {
+type PhoneLengthConfig = {
+  min: number;
+  max: number;
+};
+
+type FieldConfig = {
+  key: keyof FormData;
+  prompt: string;
+  placeholder?: string;
+  keyboardType?: TextInputProps['keyboardType'];
+  required?: boolean;
+  type?: 'select';
+  options?: string[];
+  buttonText?: string;
+  optional?: boolean;
+};
+
+type FontSizes = {
+  largeTitle: { fontSize: number; lineHeight: number };
+  title: { fontSize: number; lineHeight: number };
+  subtitle: { fontSize: number; lineHeight: number };
+  body: { fontSize: number; lineHeight: number };
+  caption: { fontSize: number; lineHeight: number };
+  small: { fontSize: number; lineHeight: number };
+};
+
+const PHONE_LENGTHS: Record<string, PhoneLengthConfig> = {
+  IN: { min: 10, max: 10 },
+  US: { min: 10, max: 10 },
+  CA: { min: 10, max: 10 },
+  GB: { min: 10, max: 10 },
+  AU: { min: 9, max: 9 },
+  BR: { min: 10, max: 11 },
+  DE: { min: 10, max: 11 },
+  FR: { min: 9, max: 9 },
+  IT: { min: 9, max: 10 },
+  MX: { min: 10, max: 10 },
+  JP: { min: 10, max: 10 },
+  RU: { min: 10, max: 10 },
+  ZA: { min: 9, max: 9 },
+  TR: { min: 10, max: 10 },
+  AR: { min: 10, max: 10 },
+  EG: { min: 10, max: 10 },
+  ID: { min: 9, max: 12 },
+} as const;
+
+const DEFAULT_PHONE_LENGTH: PhoneLengthConfig = { min: 10, max: 15 };
+
+const DEFAULT_COUNTRY: Country = { 
+  cca2: 'IN', 
+  callingCode: '+91', 
+  flag: '🇮🇳' 
+};
+
+const DEFAULT_FORM_VALUES: FormData = {
   fullname: '',
   age: '',
   gender: '',
   phoneNumber: '',
+};
+
+const FONT_SIZE_MULTIPLIERS = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+} as const;
+
+const BASE_FONT_SIZES = {
+  largeTitle: 28,
+  title: 26,
+  subtitle: 18,
+  body: 16,
+  caption: 14,
+  small: 12,
+  input: 16,
+} as const;
+
+const LINE_HEIGHT_MULTIPLIERS = {
+  largeTitle: 1.25,
+  title: 1.33,
+  subtitle: 1.33,
+  body: 1.375,
+  caption: 1.25,
+  small: 1.25,
+} as const;
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const DYNAMIC_PICKER_PADDING = SCREEN_HEIGHT * 0.40;
+
+const calculateFontSizes = (textSize: 'Small' | 'Medium' | 'Large'): FontSizes => {
+  const multiplier = FONT_SIZE_MULTIPLIERS[textSize];
+  
+  return {
+    largeTitle: {
+      fontSize: Math.round(BASE_FONT_SIZES.largeTitle * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.largeTitle * multiplier * LINE_HEIGHT_MULTIPLIERS.largeTitle),
+    },
+    title: {
+      fontSize: Math.round(BASE_FONT_SIZES.title * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.title * multiplier * LINE_HEIGHT_MULTIPLIERS.title),
+    },
+    subtitle: {
+      fontSize: Math.round(BASE_FONT_SIZES.subtitle * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.subtitle * multiplier * LINE_HEIGHT_MULTIPLIERS.subtitle),
+    },
+    body: {
+      fontSize: Math.round(BASE_FONT_SIZES.body * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.body * multiplier * LINE_HEIGHT_MULTIPLIERS.body),
+    },
+    caption: {
+      fontSize: Math.round(BASE_FONT_SIZES.caption * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.caption * multiplier * LINE_HEIGHT_MULTIPLIERS.caption),
+    },
+    small: {
+      fontSize: Math.round(BASE_FONT_SIZES.small * multiplier),
+      lineHeight: Math.round(BASE_FONT_SIZES.small * multiplier * LINE_HEIGHT_MULTIPLIERS.small),
+    },
+  };
+};
+
+const getInputFontSize = (textSize: 'Small' | 'Medium' | 'Large'): number => {
+  return Math.round(BASE_FONT_SIZES.input * FONT_SIZE_MULTIPLIERS[textSize]);
+};
+
+const isAccountExistsError = (error: any): boolean => {
+  return (
+    error.response?.data?.exists === true ||
+    error.response?.data?.userExists === true ||
+    error.response?.status === 409 ||
+    (error.response?.data?.phone_number &&
+      Array.isArray(error.response.data.phone_number) &&
+      error.response.data.phone_number[0]?.toLowerCase().includes('already exists')) ||
+    (error.response?.data?.message &&
+      error.response.data.message.toLowerCase().includes('already exists')) ||
+    (error.response?.data?.message &&
+      error.response.data.message.toLowerCase().includes('user exists'))
+  );
 };
 
 export default function RegisterScreen() {
@@ -74,155 +181,169 @@ export default function RegisterScreen() {
   const { textSize } = useTextSize();
   const router = useRouter();
 
-  const fontSizes = useMemo(() => {
-    const multipliers = { Small: 0.875, Medium: 1.0, Large: 1.125 };
-    const multiplier = multipliers[textSize];
-    return {
-      largeTitle: { fontSize: Math.round(28 * multiplier), lineHeight: Math.round(28 * multiplier * 1.25) },
-      title: { fontSize: Math.round(26 * multiplier), lineHeight: Math.round(32 * multiplier * 1.33) },
-      subtitle: { fontSize: Math.round(18 * multiplier), lineHeight: Math.round(18 * multiplier * 1.33) },
-      body: { fontSize: Math.round(16 * multiplier), lineHeight: Math.round(16 * multiplier * 1.375) },
-      caption: { fontSize: Math.round(14 * multiplier), lineHeight: Math.round(14 * multiplier * 1.25) },
-      small: { fontSize: Math.round(12 * multiplier), lineHeight: Math.round(12 * multiplier * 1.25) },
-    };
-  }, [textSize]);
-
-  const FIELDS: Array<{
-    key: keyof FormData;
-    prompt: string;
-    placeholder?: string;
-    keyboardType?: TextInputProps['keyboardType'];
-    required?: boolean;
-    type?: 'select';
-    options?: string[];
-    buttonText?: string;
-    optional?: boolean;
-  }> = [
-    { key: 'fullname', prompt: t('register.prompt_fullname'), placeholder: t('register.placeholder_fullname'), keyboardType: 'default', required: true, buttonText: t('next') },
-    { key: 'age', prompt: t('register.prompt_age'), placeholder: t('register.placeholder_age'), keyboardType: 'numeric', required: false, optional: true, buttonText: t('next') },
-    { key: 'gender', prompt: t('register.prompt_gender'), type: 'select', options: [t('male'), t('female'), t('prefer_not_to_say')], required: true, buttonText: t('next') },
-    { key: 'phoneNumber', prompt: t('register.prompt_phone'), placeholder: t('register.placeholder_phone'), keyboardType: 'phone-pad', required: true, buttonText: t('register_button') },
-  ];
-
-  const { control, handleSubmit, setValue, trigger, formState: { errors }, clearErrors } = useForm<FormData>({ 
-    defaultValues,
-    mode: 'onChange'
-  });
-
   const [step, setStep] = useState(0);
-  const [country, setCountry] = useState<Country | null>({ cca2: 'IN', callingCode: '+91', flag: '🇮🇳' });
-  const [countryCode, setCountryCode] = useState('+91');
-  const [cca2, setCca2] = useState<string>('IN');
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
+  const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY.callingCode);
+  const [cca2, setCca2] = useState<string>(DEFAULT_COUNTRY.cca2);
   const [showPicker, setShowPicker] = useState(false);
   const [accountExists, setAccountExists] = useState(false);
 
-  const currentPhoneLength = PHONE_LENGTHS[cca2] || { min: 10, max: 15 };
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+
+  const FIELDS: FieldConfig[] = useMemo(
+    () => [
+      {
+        key: 'fullname',
+        prompt: t('register.prompt_fullname'),
+        placeholder: t('register.placeholder_fullname'),
+        keyboardType: 'default',
+        required: true,
+        buttonText: t('next'),
+      },
+      {
+        key: 'age',
+        prompt: t('register.prompt_age'),
+        placeholder: t('register.placeholder_age'),
+        keyboardType: 'numeric',
+        required: false,
+        optional: true,
+        buttonText: t('next'),
+      },
+      {
+        key: 'gender',
+        prompt: t('register.prompt_gender'),
+        type: 'select',
+        options: [t('male'), t('female'), t('prefer_not_to_say')],
+        required: true,
+        buttonText: t('next'),
+      },
+      {
+        key: 'phoneNumber',
+        prompt: t('register.prompt_phone'),
+        placeholder: t('register.placeholder_phone'),
+        keyboardType: 'phone-pad',
+        required: true,
+        buttonText: t('register_button'),
+      },
+    ],
+    [t]
+  );
+
+  const {
+    control,
+    handleSubmit,
+    trigger,
+    formState: { errors },
+    clearErrors,
+  } = useForm<FormData>({
+    defaultValues: DEFAULT_FORM_VALUES,
+    mode: 'onChange',
+  });
+
+  const currentPhoneLength = useMemo(
+    () => PHONE_LENGTHS[cca2] || DEFAULT_PHONE_LENGTH,
+    [cca2]
+  );
+
+  const getValidationRules = useCallback(
+    (fieldKey: keyof FormData) => {
+      switch (fieldKey) {
+        case 'fullname':
+          return {
+            required: t('field_required'),
+            validate: (value: string) => {
+              if (!value || value.trim() === '') {
+                return t('field_required');
+              }
+              const nameRegex = /^[A-Za-z\s]+$/;
+              if (!nameRegex.test(value)) {
+                return t('invalid_name');
+              }
+              return true;
+            },
+          };
+
+        case 'age':
+          return {
+            validate: (value: string) => {
+              if (!value || value.trim() === '') {
+                return true;
+              }
+              const ageNum = Number(value);
+              if (isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
+                return t('invalid_age');
+              }
+              return true;
+            },
+          };
+
+        case 'gender':
+          return {
+            required: t('field_required'),
+            validate: (value: string) => {
+              if (!value || value.trim() === '') {
+                return t('field_required');
+              }
+              return true;
+            },
+          };
+
+        case 'phoneNumber':
+          return {
+            required: t('phone_required'),
+            validate: (value: string) => {
+              if (!value || value.trim() === '') {
+                return t('phone_required');
+              }
+              const phoneLength = PHONE_LENGTHS[cca2] || DEFAULT_PHONE_LENGTH;
+              const length = value?.length || 0;
+
+              if (length < phoneLength.min) {
+                return t('phone_digits');
+              }
+              if (length > phoneLength.max) {
+                return t('phone_max_digits');
+              }
+              return true;
+            },
+          };
+
+        default:
+          return {};
+      }
+    },
+    [t, cca2]
+  );
 
   useEffect(() => {
     clearErrors();
     setAccountExists(false);
   }, [step, clearErrors]);
 
-  const getValidationRules = (fieldKey: keyof FormData) => {
-    switch (fieldKey) {
-      case 'fullname':
-        return {
-          required: t('field_required'),
-          validate: (value: string) => {
-            if (!value || value.trim() === '') {
-              return t('field_required');
-            }
-            const nameRegex = /^[A-Za-z\s]+$/;
-            if (!nameRegex.test(value)) {
-              return t('invalid_name');
-            }
-            return true;
-          }
-        };
-      
-      case 'age':
-        return {
-          validate: (value: string) => {
-            if (!value || value.trim() === '') {
-              return true;
-            }
-            const ageNum = Number(value);
-            if (isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
-              return t('invalid_age');
-            }
-            return true;
-          }
-        };
-      
-      case 'gender':
-        return {
-          required: t('field_required'),
-          validate: (value: string) => {
-            if (!value || value.trim() === '') {
-              return t('field_required');
-            }
-            return true;
-          }
-        };
-      
-      case 'phoneNumber':
-        return {
-          required: t('phone_required'),
-          validate: (value: string) => {
-            if (!value || value.trim() === '') {
-              return t('phone_required');
-            }
-            const phoneLength = PHONE_LENGTHS[cca2] || { min: 10, max: 15 };
-            const length = value?.length || 0;
-            
-            if (length < phoneLength.min) {
-              return t('phone_digits');
-            }
-            if (length > phoneLength.max) {
-              return t('phone_max_digits');
-            }
-            return true;
-          }
-        };
-      
-      default:
-        return {};
-    }
-  };
+  const onSubmit = useCallback(
+    async (formData: FormData) => {
+      const fullPhone = `${countryCode}${formData.phoneNumber}`;
+      setAccountExists(false);
 
-  const onSubmit = async (formData: FormData) => {
-    const fullPhone = `${countryCode}${formData.phoneNumber}`;
+      const registrationData = { ...formData, phoneNumber: fullPhone };
+
+      mutate(registrationData, {
+        onSuccess: () => {
+          router.push({ pathname: '/otp', params: { phoneNumber: fullPhone } });
+        },
+        onError: (error: any) => {
+          if (isAccountExistsError(error)) {
+            setAccountExists(true);
+          }
+        },
+      });
+    },
+    [countryCode, mutate, router]
+  );
+
+  const handleNext = useCallback(async () => {
     setAccountExists(false);
 
-    const registrationData = { ...formData, phoneNumber: fullPhone };
-
-    mutate(registrationData, {
-      onSuccess: () => {
-        router.push({ pathname: '/otp', params: { phoneNumber: fullPhone } });
-      },
-      onError: (error: any) => {
-        const isAccountExists = 
-          error.response?.data?.exists === true ||
-          error.response?.data?.userExists === true ||
-          error.response?.status === 409 ||
-          (error.response?.data?.phone_number && 
-           Array.isArray(error.response.data.phone_number) &&
-           error.response.data.phone_number[0]?.toLowerCase().includes('already exists')) ||
-          (error.response?.data?.message && 
-           error.response.data.message.toLowerCase().includes('already exists')) ||
-          (error.response?.data?.message && 
-           error.response.data.message.toLowerCase().includes('user exists'));
-
-        if (isAccountExists) {
-          setAccountExists(true);
-        }
-      },
-    });
-  };
-
-  const handleNext = async () => {
-    setAccountExists(false);
-    
     const field = FIELDS[step];
     const isValid = await trigger(field.key);
 
@@ -236,71 +357,230 @@ export default function RegisterScreen() {
     } else {
       setStep((prev) => Math.min(prev + 1, FIELDS.length - 1));
     }
-  };
+  }, [step, FIELDS, trigger, handleSubmit, onSubmit]);
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     clearErrors();
     setAccountExists(false);
-    if (step === 0) router.back();
-    else setStep((prev) => prev - 1);
-  };
+    if (step === 0) {
+      router.back();
+    } else {
+      setStep((prev) => prev - 1);
+    }
+  }, [step, clearErrors, router]);
+
+  const handleCountrySelect = useCallback(
+    (selectedCountry: Country) => {
+      setCountryCode(selectedCountry.callingCode);
+      setCca2(selectedCountry.cca2);
+      setCountry(selectedCountry);
+      trigger('phoneNumber');
+    },
+    [trigger]
+  );
+
+  const handleInputChange = useCallback(
+    (onChange: (text: string) => void) => (text: string) => {
+      setAccountExists(false);
+      onChange(text);
+    },
+    []
+  );
+
+  const handleGenderChange = useCallback(
+    (onChange: (value: string) => void, option: string) => {
+      onChange(option);
+      setAccountExists(false);
+    },
+    []
+  );
+
+  const handleLoginPress = useCallback(() => {
+    router.push('/login');
+  }, [router]);
 
   const field = FIELDS[step];
   const currentError = errors[field.key];
 
-  const dynamicStyles = StyleSheet.create({
-    promptText: { ...fontSizes.title, fontWeight: '600', color: '#111', textAlign: 'center', marginBottom: 30, marginTop: -80 },
-    inputText: { 
-      borderWidth: 1, 
-      borderColor: currentError ? 'red' : '#6c63ff', 
-      borderRadius: 12, 
-      paddingVertical: 14, 
-      paddingHorizontal: 18, 
-      ...fontSizes.subtitle, 
-      color: '#222', 
-      marginBottom: 24, 
-      backgroundColor: '#fff', 
-      width: 320, 
-      alignSelf: 'center' 
-    },
-    countryCodeText: { ...fontSizes.subtitle, color: 'black', fontWeight: '700', marginRight: 4 },
-    phoneInput: { 
-      flex: 1, 
-      paddingVertical: 8, 
-      paddingHorizontal: 0, 
-      fontSize: getInputFontSize(textSize),
-      color: '#222', 
-      backgroundColor: '#fff'
-    },
-    radioLabel: { ...fontSizes.subtitle, color: '#222', fontWeight: '400' },
-    radioLabelSelected: { color: '#564CF3', fontWeight: '700' },
-    buttonText: { ...fontSizes.subtitle, color: '#fff', fontWeight: '700' },
-    errorText: { ...fontSizes.caption, color: 'red', marginTop: -10, lineHeight: 22, textAlign: 'left', width: 320, alignSelf: 'center', paddingLeft: 10 },
-    accountExistsText: { ...fontSizes.caption, color: 'red', textAlign: 'left', marginBottom: 2, marginTop: -10, lineHeight: 24, width: 320, alignSelf: 'center', paddingLeft: 10 },
-    loginLink: { color: '#e53935', fontWeight: 'bold', textDecorationLine: 'underline', lineHeight: 24 },
-    optionalText: { ...fontSizes.body, color: '#6c63ff', marginBottom: 8, width: 320, alignSelf: 'center', textAlign: 'left' ,paddingLeft: 5 },
-  });
+  const dynamicStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        promptText: {
+          ...fontSizes.title,
+          fontWeight: '600',
+          color: '#111',
+          textAlign: 'center',
+          marginBottom: 30,
+          marginTop: -120,
+        },
+        inputText: {
+          borderWidth: 1,
+          borderColor: currentError ? 'red' : '#6c63ff',
+          borderRadius: 12,
+          paddingVertical: 14,
+          paddingHorizontal: 18,
+          ...fontSizes.subtitle,
+          color: '#222',
+          marginBottom: 24,
+          backgroundColor: '#fff',
+          width: 320,
+          alignSelf: 'center',
+        },
+        countryCodeText: {
+          ...fontSizes.subtitle,
+          color: 'black',
+          fontWeight: '700',
+          marginRight: 4,
+        },
+        phoneInput: {
+          flex: 1,
+          paddingVertical: 8,
+          paddingHorizontal: 0,
+          fontSize: getInputFontSize(textSize),
+          color: '#222',
+          backgroundColor: '#fff',
+        },
+        radioLabel: {
+          ...fontSizes.subtitle,
+          color: '#222',
+          fontWeight: '400',
+        },
+        radioLabelSelected: {
+          color: '#564CF3',
+          fontWeight: '700',
+        },
+        buttonText: {
+          ...fontSizes.subtitle,
+          color: '#fff',
+          fontWeight: '700',
+        },
+        errorText: {
+          ...fontSizes.caption,
+          color: 'red',
+          marginTop: -10,
+          lineHeight: 22,
+          textAlign: 'left',
+          width: 320,
+          alignSelf: 'center',
+          paddingLeft: 10,
+        },
+        accountExistsText: {
+          ...fontSizes.caption,
+          color: 'red',
+          textAlign: 'left',
+          marginBottom: 2,
+          marginTop: -10,
+          lineHeight: 24,
+          width: 320,
+          alignSelf: 'center',
+          paddingLeft: 10,
+        },
+        loginLink: {
+          color: '#e53935',
+          fontWeight: 'bold',
+          textDecorationLine: 'underline',
+          lineHeight: 24,
+        },
+        optionalText: {
+          ...fontSizes.body,
+          color: '#6c63ff',
+          marginBottom: 8,
+          width: 320,
+          alignSelf: 'center',
+          textAlign: 'left',
+          paddingLeft: 5,
+        },
+      }),
+    [fontSizes, currentError, textSize]
+  );
+
+  const renderGenderSelect = useCallback(
+    (onChange: (value: string) => void, value: string) => (
+      <View style={styles.radioGroup}>
+        {field.options?.map((option: string) => (
+          <TouchableOpacity
+            key={option}
+            style={styles.radioOption}
+            onPress={() => handleGenderChange(onChange, option)}
+          >
+            <View style={[styles.radioCircle, value === option && styles.radioCircleSelected]}>
+              {value === option && <View style={styles.radioDot} />}
+            </View>
+            <Text style={[dynamicStyles.radioLabel, value === option && dynamicStyles.radioLabelSelected]}>
+              {option}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    ),
+    [field.options, dynamicStyles, handleGenderChange]
+  );
+
+  const renderPhoneInput = useCallback(
+    (onChange: (text: string) => void, value: string) => (
+      <View style={[styles.phoneContainer, currentError && styles.inputError]}>
+        <TouchableOpacity style={styles.countryCodeBox} onPress={() => setShowPicker(true)}>
+          <Text style={dynamicStyles.countryCodeText}>{country.callingCode}</Text>
+          <Ionicons name="chevron-down" size={20} color="black" style={styles.chevronIcon} />
+        </TouchableOpacity>
+
+        <View style={styles.inputWrapper}>
+          <Text style={styles.flagEmoji}>{country.flag}</Text>
+          <TextInput
+            style={dynamicStyles.phoneInput}
+            placeholder={field.placeholder}
+            placeholderTextColor="rgba(179, 174, 252, 0.4)"
+            keyboardType={field.keyboardType}
+            maxLength={currentPhoneLength.max}
+            onChangeText={handleInputChange(onChange)}
+            value={value}
+          />
+        </View>
+      </View>
+    ),
+    [
+      currentError,
+      country,
+      dynamicStyles,
+      field.placeholder,
+      field.keyboardType,
+      currentPhoneLength.max,
+      handleInputChange,
+    ]
+  );
+
+  const renderTextInput = useCallback(
+    (onChange: (text: string) => void, value: string) => (
+      <>
+        {field.optional && <Text style={dynamicStyles.optionalText}>{t('optional')}</Text>}
+        <TextInput
+          style={dynamicStyles.inputText}
+          placeholder={field.placeholder}
+          placeholderTextColor="rgba(179, 174, 252, 0.4)"
+          keyboardType={field.keyboardType}
+          onChangeText={handleInputChange(onChange)}
+          value={value}
+        />
+      </>
+    ),
+    [field.optional, field.placeholder, field.keyboardType, dynamicStyles, t, handleInputChange]
+  );
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
+    <SafeAreaView style={styles.safeArea}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <KeyboardAvoidingView
           style={styles.container}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
         >
-          <View style={styles.progressContainer}>
-           
-          </View>
+          <View style={styles.progressContainer} />
 
           <TouchableOpacity style={styles.backButton} onPress={handleBack}>
             <Ionicons name="chevron-back" size={30} color="#000" />
           </TouchableOpacity>
 
-          {/* Background Overlay - Shows when country picker is open */}
-          {showPicker && (
-            <View style={styles.backgroundOverlay} />
-          )}
+          {showPicker && <View style={styles.backgroundOverlay} />}
 
           <View style={styles.centeredContent}>
             <Text style={dynamicStyles.promptText}>{field.prompt}</Text>
@@ -310,97 +590,35 @@ export default function RegisterScreen() {
                 control={control}
                 name={field.key as 'gender'}
                 rules={getValidationRules(field.key)}
-                render={({ field: { onChange, value } }) => (
-                  <View style={styles.radioGroup}>
-                    {field.options?.map((option: string) => (
-                      <TouchableOpacity
-                        key={option}
-                        style={styles.radioOption}
-                        onPress={() => {
-                          onChange(option);
-                          setAccountExists(false);
-                        }}
-                      >
-                        <View style={[styles.radioCircle, value === option && styles.radioCircleSelected]}>
-                          {value === option && <View style={styles.radioDot} />}
-                        </View>
-                        <Text style={[dynamicStyles.radioLabel, value === option && dynamicStyles.radioLabelSelected]}>{option}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
+                render={({ field: { onChange, value } }) => renderGenderSelect(onChange, value)}
               />
             ) : field.key === 'phoneNumber' ? (
-              <>
-                <View style={[styles.phoneContainer, currentError && styles.inputError]}>
-                  <TouchableOpacity
-                    style={styles.countryCodeBox}
-                    onPress={() => setShowPicker(true)}
-                  >
-                    <Text style={dynamicStyles.countryCodeText}>
-                      {country ? country.callingCode : countryCode}
-                    </Text>
-                   <Ionicons name="chevron-down" size={20} color="black" style={{ marginLeft:-2,marginTop:2 }} />
-                  </TouchableOpacity>
-                  
-                  <View style={styles.inputWrapper}>
-                    <Text style={styles.flagEmoji}>{country?.flag || '🇮🇳'}</Text>
-                    <Controller
-                      control={control}
-                      name="phoneNumber"
-                      rules={getValidationRules('phoneNumber')}
-                      render={({ field: { onChange, value } }) => (
-                        <TextInput
-                          style={dynamicStyles.phoneInput}
-                          placeholder={field.placeholder}
-                          placeholderTextColor="rgba(179, 174, 252, 0.4)"
-                          keyboardType={field.keyboardType}
-                          maxLength={currentPhoneLength.max}
-                          onChangeText={(text) => {
-                            setAccountExists(false);
-                            onChange(text);
-                          }}
-                          value={value}
-                        />
-                      )}
-                    />
-                  </View>
-                </View>
-              </>
+              <Controller
+                control={control}
+                name="phoneNumber"
+                rules={getValidationRules('phoneNumber')}
+                render={({ field: { onChange, value } }) => renderPhoneInput(onChange, value)}
+              />
             ) : (
-              <>
-                {field.optional && (
-                  <Text style={dynamicStyles.optionalText}>{t('optional')}</Text>
-                )}
-                <Controller
-                  control={control}
-                  name={field.key as 'fullname' | 'age'}
-                  rules={getValidationRules(field.key)}
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      style={dynamicStyles.inputText}
-                      placeholder={field.placeholder}
-                      placeholderTextColor="rgba(179, 174, 252, 0.4)"
-                      keyboardType={field.keyboardType}
-                      onChangeText={(text) => {
-                        setAccountExists(false);
-                        onChange(text);
-                      }}
-                      value={value}
-                    />
-                  )}
-                />
-              </>
+              <Controller
+                control={control}
+                name={field.key as 'fullname' | 'age'}
+                rules={getValidationRules(field.key)}
+                render={({ field: { onChange, value } }) => renderTextInput(onChange, value)}
+              />
             )}
 
             {currentError?.message && (
               <Text style={dynamicStyles.errorText}>{currentError.message}</Text>
             )}
-            
+
             {accountExists && (
               <Text style={dynamicStyles.accountExistsText}>
                 {t('account_already_exists')}. {t('continue_to')}{' '}
-                <Text style={[dynamicStyles.accountExistsText, dynamicStyles.loginLink]} onPress={() => router.push('/login')}>
+                <Text
+                  style={[dynamicStyles.accountExistsText, dynamicStyles.loginLink]}
+                  onPress={handleLoginPress}
+                >
                   {t('login')}
                 </Text>
                 .
@@ -408,31 +626,28 @@ export default function RegisterScreen() {
             )}
           </View>
 
-          {/* Animated Next/Register Button with Shared Transition */}
           <View style={styles.bottomButtonContainer}>
-            <Animated.View sharedTransitionTag="authButton">
+            <Animated.View>
               <TouchableOpacity
                 style={[styles.button, isPending && styles.buttonDisabled]}
                 onPress={handleNext}
                 disabled={isPending}
               >
-                {isPending ? <ActivityIndicator color="#fff" /> : <Text style={dynamicStyles.buttonText}>{field.buttonText}</Text>}
+                {isPending ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={dynamicStyles.buttonText}>{field.buttonText}</Text>
+                )}
               </TouchableOpacity>
             </Animated.View>
           </View>
 
-          {/* Custom Country Picker Modal */}
           <CustomCountryPicker
             visible={showPicker}
             onClose={() => setShowPicker(false)}
-            onSelect={(country) => {
-              setCountryCode(country.callingCode);
-              setCca2(country.cca2);
-              setCountry(country);
-              trigger('phoneNumber');
-            }}
+            onSelect={handleCountrySelect}
             selectedCountry={countryCode}
-            paddingTop={380}
+            paddingTop={DYNAMIC_PICKER_PADDING}
           />
         </KeyboardAvoidingView>
       </TouchableWithoutFeedback>
@@ -441,11 +656,28 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', justifyContent: 'center', paddingHorizontal: 24 },
-  progressContainer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 40, marginBottom: 16 },
-  progressDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#e0e0e0', marginHorizontal: 4 },
-  progressDotActive: { backgroundColor: '#6c63ff' },
-  backButton: { position: 'absolute', left: 24, top: 30, zIndex: 2 },
+  safeArea: {
+    flex: 1,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  progressContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 40,
+    marginBottom: 16,
+  },
+  backButton: {
+    position: 'absolute',
+    left: 24,
+    top: 30,
+    zIndex: 2,
+  },
   backgroundOverlay: {
     position: 'absolute',
     top: 0,
@@ -476,10 +708,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
-    marginRight: 0,
-    paddingVertical: 0,
     height: '100%',
     backgroundColor: 'rgba(108, 99, 255, 0.1)',
+  },
+  chevronIcon: {
+    marginLeft: -4,
+    marginTop: 2,
   },
   inputWrapper: {
     flex: 1,
@@ -487,38 +721,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 12,
   },
-  
   flagEmoji: {
     fontSize: 20,
     marginRight: 8,
     marginTop: 2,
     lineHeight: 24,
   },
-  radioGroup: { width: 320, alignSelf: 'center', marginBottom: 24, marginLeft: 80 },
-  radioOption: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
-  radioCircle: { 
-    height: 24, 
-    width: 24, 
-    borderRadius: 12, 
-    borderWidth: 2, 
-    borderColor: '#222', 
-    alignItems: 'center', 
-    justifyContent: 'center', 
-    backgroundColor: '#fff', 
-    marginRight: 12 
+  radioGroup: {
+    width: 320,
+    alignSelf: 'center',
+    marginBottom: 24,
+    marginLeft: 80,
   },
-  radioCircleSelected: { 
+  radioOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  radioCircle: {
+    height: 24,
+    width: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#222',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    marginRight: 12,
+  },
+  radioCircleSelected: {
     borderColor: '#564CF3',
-    backgroundColor: '#564CF3'
+    backgroundColor: '#564CF3',
   },
-  radioDot: { 
-    height: 10, 
-    width: 10, 
-    borderRadius: 5, 
-    backgroundColor: '#fff'
+  radioDot: {
+    height: 10,
+    width: 10,
+    borderRadius: 5,
+    backgroundColor: '#fff',
   },
-  bottomButtonContainer: { position: 'absolute', left: 0, right: 0, bottom: 32, paddingHorizontal: 24 },
-  button: { backgroundColor: '#564CF3', paddingVertical: 20, borderRadius: 6, alignItems: 'center', width: '100%', shadowColor: '#564CF3', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 8 },
-  buttonDisabled: { opacity: 0.7 },
-  centeredContent: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 100 },
+  bottomButtonContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 32,
+    paddingHorizontal: 24,
+  },
+  button: {
+    backgroundColor: '#564CF3',
+    paddingVertical: 20,
+    borderRadius: 6,
+    alignItems: 'center',
+    width: '100%',
+    shadowColor: '#564CF3',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
+  centeredContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingBottom: 100,
+  },
 });

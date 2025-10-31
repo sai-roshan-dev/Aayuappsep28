@@ -2,10 +2,98 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, Linking, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ThemedText } from '@/components/ThemedText';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTextSize } from '@/context/TextSettingsContext';
-import { LinearGradient } from 'expo-linear-gradient';
+
+// Constants
+const FADE_DURATION = 1000;
+const HEADER_ICON_SIZE = 28;
+const FEATURE_ICON_SIZE = 24;
+const GRADIENT_COLORS = ['#f0f4f8', '#ffffff'] as const;
+const PRIMARY_COLOR = '#1976D2';
+
+// Types
+type TextSizeType = 'Small' | 'Medium' | 'Large';
+type IconName = 'chatbubble-outline' | 'alarm-outline' | 'newspaper-outline' | 'heart-outline';
+
+interface Feature {
+  icon: IconName;
+  text: string;
+}
+
+interface FontSizes {
+  largeTitle: number;
+  title: number;
+  subtitle: number;
+  body: number;
+  caption: number;
+  small: number;
+}
+
+// Font size configuration
+const TEXT_SIZE_MULTIPLIERS: Record<TextSizeType, number> = {
+  Small: 0.875,
+  Medium: 1.0,
+  Large: 1.125,
+};
+
+const BASE_FONT_SIZES: FontSizes = {
+  largeTitle: 28,
+  title: 22,
+  subtitle: 18,
+  body: 16,
+  caption: 14,
+  small: 12,
+};
+
+const LINE_HEIGHT_RATIOS = {
+  largeTitle: 1.25,
+  title: 1.33,
+  subtitle: 1.33,
+  body: 1.375,
+  caption: 1.29,
+  small: 1.33,
+} as const;
+
+// Utility functions
+const calculateFontSizes = (textSize: TextSizeType): FontSizes => {
+  const multiplier = TEXT_SIZE_MULTIPLIERS[textSize];
+  
+  return Object.entries(BASE_FONT_SIZES).reduce((acc, [key, value]) => ({
+    ...acc,
+    [key]: Math.round(value * multiplier),
+  }), {} as FontSizes);
+};
+
+const createDynamicStyles = (fontSizes: FontSizes) => 
+  StyleSheet.create({
+    largeTitle: {
+      fontSize: fontSizes.largeTitle,
+      lineHeight: Math.round(fontSizes.largeTitle * LINE_HEIGHT_RATIOS.largeTitle),
+    },
+    title: {
+      fontSize: fontSizes.title,
+      lineHeight: Math.round(fontSizes.title * LINE_HEIGHT_RATIOS.title),
+    },
+    subtitle: {
+      fontSize: fontSizes.subtitle,
+      lineHeight: Math.round(fontSizes.subtitle * LINE_HEIGHT_RATIOS.subtitle),
+    },
+    body: {
+      fontSize: fontSizes.body,
+      lineHeight: Math.round(fontSizes.body * LINE_HEIGHT_RATIOS.body),
+    },
+    caption: {
+      fontSize: fontSizes.caption,
+      lineHeight: Math.round(fontSizes.caption * LINE_HEIGHT_RATIOS.caption),
+    },
+    small: {
+      fontSize: fontSizes.small,
+      lineHeight: Math.round(fontSizes.small * LINE_HEIGHT_RATIOS.small),
+    },
+  });
 
 export default function AboutAayuScreen() {
   const router = useRouter();
@@ -13,83 +101,47 @@ export default function AboutAayuScreen() {
   const { textSize } = useTextSize();
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // Dynamic font calculation system
-  const fontSizes = useMemo(() => {
-    const multipliers = {
-      Small: 0.875,
-      Medium: 1.0,
-      Large: 1.125,
-    };
-    
-    const multiplier = multipliers[textSize];
-    
-    const baseSizes = {
-      largeTitle: 28,
-      title: 24,
-      subtitle: 18,
-      body: 16,
-      caption: 14,
-      small: 12,
-    };
-    
-    return {
-      largeTitle: Math.round(baseSizes.largeTitle * multiplier),
-      title: Math.round(baseSizes.title * multiplier),
-      subtitle: Math.round(baseSizes.subtitle * multiplier),
-      body: Math.round(baseSizes.body * multiplier),
-      caption: Math.round(baseSizes.caption * multiplier),
-      small: Math.round(baseSizes.small * multiplier),
-    };
-  }, [textSize]);
+  // Memoized values
+  const fontSizes = useMemo(() => calculateFontSizes(textSize), [textSize]);
+  const dynamicStyles = useMemo(() => createDynamicStyles(fontSizes), [fontSizes]);
+  
+  const features: Feature[] = useMemo(() => [
+    { icon: 'chatbubble-outline', text: t('feature_1') },
+    { icon: 'alarm-outline', text: t('feature_2') },
+    { icon: 'newspaper-outline', text: t('feature_3') },
+    { icon: 'heart-outline', text: t('feature_4') },
+  ], [t]);
 
-  // Dynamic styles with line heights
-  const dynamicStyles = useMemo(() => StyleSheet.create({
-    largeTitle: {
-      fontSize: fontSizes.largeTitle,
-      lineHeight: Math.round(fontSizes.largeTitle * 1.25),
-    },
-    title: {
-      fontSize: fontSizes.title,
-      lineHeight: Math.round(fontSizes.title * 1.33),
-    },
-    subtitle: {
-      fontSize: fontSizes.subtitle,
-      lineHeight: Math.round(fontSizes.subtitle * 1.33),
-    },
-    body: {
-      fontSize: fontSizes.body,
-      lineHeight: Math.round(fontSizes.body * 1.375),
-    },
-    caption: {
-      fontSize: fontSizes.caption,
-      lineHeight: Math.round(fontSizes.caption * 1.29),
-    },
-    small: {
-      fontSize: fontSizes.small,
-      lineHeight: Math.round(fontSizes.small * 1.33),
-    },
-  }), [fontSizes]);
+  const aboutText = useMemo(() => {
+    const mainDesc = t('main_description');
+    const highlight = t('aayu_highlight');
+    return mainDesc.replace('Aayu', highlight);
+  }, [t]);
 
+  // Effects
   useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 1000,
+      duration: FADE_DURATION,
       useNativeDriver: true,
     }).start();
   }, [fadeAnim]);
 
+  // Event handlers
   const handleEmailLink = async () => {
-    const url = 'mailto:contact@swarnaayu.com';
+    const emailUrl = 'mailto:contact@swarnaayu.com';
+    
     try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
+      const canOpen = await Linking.canOpenURL(emailUrl);
+      
+      if (canOpen) {
+        await Linking.openURL(emailUrl);
       } else {
         Alert.alert(t('error'), t('cannot_open_email'));
       }
     } catch (error) {
-      Alert.alert(t('error'), t('cannot_open_email'));
       console.error('Email link error:', error);
+      Alert.alert(t('error'), t('cannot_open_email'));
     }
   };
 
@@ -97,65 +149,94 @@ export default function AboutAayuScreen() {
     Alert.alert(t('aayu_team_alert_title'), t('aayu_team_alert_message'));
   };
 
-  const features = [
-    { icon: 'chatbubble-outline', text: t('feature_1') },
-    { icon: 'alarm-outline', text: t('feature_2') },
-    { icon: 'newspaper-outline', text: t('feature_3') },
-    { icon: 'heart-outline', text: t('feature_4') },
-  ];
-  
-  const getAboutText = () => {
-    const mainDesc = t('main_description');
-    const highlight = t('aayu_highlight');
-    // Replace the placeholder "Aayu" with the translated highlight
-    return mainDesc.replace('Aayu', highlight);
+  const handleBackPress = () => {
+    router.back();
   };
+
+  // Render methods
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <TouchableOpacity 
+        onPress={handleBackPress} 
+        accessibilityLabel={t('go_back')} 
+        accessibilityRole="button"
+      >
+        <Ionicons 
+          name="chevron-back-outline" 
+          size={HEADER_ICON_SIZE} 
+          color="#222" 
+          style={styles.headerIcon}
+        />
+      </TouchableOpacity>
+      
+      <ThemedText type="title" style={[styles.headerTitle, dynamicStyles.title]}>
+        {t('about_aayu')}
+      </ThemedText>
+      
+      <View style={styles.headerSpacer} />
+    </View>
+  );
+
+  const renderFeatureItem = (feature: Feature, index: number) => (
+    <View key={index} style={styles.featureItem}>
+      <Ionicons 
+        name={feature.icon} 
+        size={FEATURE_ICON_SIZE} 
+        color={PRIMARY_COLOR} 
+        style={styles.featureIcon} 
+      />
+      <ThemedText style={[styles.featureText, dynamicStyles.body]}>
+        {feature.text}
+      </ThemedText>
+    </View>
+  );
+
+  const renderFeatures = () => (
+    <View style={styles.featuresContainer}>
+      <ThemedText style={[styles.featuresTitle, dynamicStyles.subtitle]}>
+        {t('features_title')}
+      </ThemedText>
+      {features.map(renderFeatureItem)}
+    </View>
+  );
+
+  const renderContactButton = () => (
+    <TouchableOpacity
+      style={styles.contactButton}
+      onPress={handleEmailLink}
+      accessibilityLabel={t('contact_aayu_team')}
+      accessibilityRole="button"
+    >
+      <ThemedText style={[styles.contactButtonText, dynamicStyles.body]}>
+        {t('get_in_touch')}
+      </ThemedText>
+    </TouchableOpacity>
+  );
+
+  const renderSignature = () => (
+    <TouchableOpacity 
+      onPress={handleSignaturePress} 
+      accessibilityLabel={t('aayu_team')}
+    >
+      <ThemedText style={[styles.signature, dynamicStyles.subtitle]}>
+        {t('signature')}
+      </ThemedText>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} accessibilityLabel={t('go_back')} accessibilityRole="button">
-<Ionicons name="chevron-back-outline" size={28} color="#222" style={{marginTop:5}}/>
-        </TouchableOpacity>
-        <ThemedText type="title" style={[styles.headerTitle, dynamicStyles.title]}>{t('about_aayu')}</ThemedText>
-        <View style={{ width: 28 }} />
-      </View>
+      {renderHeader()}
 
-      {/* Content */}
-      <LinearGradient
-        colors={['#f0f4f8', '#ffffff']}
-        style={styles.content}
-      >
+      <LinearGradient colors={GRADIENT_COLORS} style={styles.content}>
         <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
           <ThemedText style={[styles.aayuName, dynamicStyles.subtitle]}>
-            {getAboutText()}
+            {aboutText}
           </ThemedText>
 
-          <View style={styles.featuresContainer}>
-            <ThemedText style={[styles.featuresTitle, dynamicStyles.subtitle]}>{t('features_title')}</ThemedText>
-            {features.map((feature, index) => (
-              <View key={index} style={styles.featureItem}>
-                <Ionicons name={feature.icon as any} size={24} color="#1976D2" style={styles.featureIcon} />
-                <ThemedText style={[styles.featureText, dynamicStyles.body]}>{feature.text}</ThemedText>
-              </View>
-            ))}
-          </View>
-
-          <TouchableOpacity
-            style={styles.contactButton}
-            onPress={handleEmailLink}
-            accessibilityLabel={t('contact_aayu_team')}
-            accessibilityRole="button"
-          >
-            <ThemedText style={[styles.contactButtonText, dynamicStyles.body]}>{t('get_in_touch')}</ThemedText>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={handleSignaturePress} accessibilityLabel={t('aayu_team')}>
-            <ThemedText style={[styles.signature, dynamicStyles.subtitle]}>
-              {t('signature')}
-            </ThemedText>
-          </TouchableOpacity>
+          {renderFeatures()}
+          {renderContactButton()}
+          {renderSignature()}
         </Animated.View>
       </LinearGradient>
     </View>
@@ -171,18 +252,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 0,
+    paddingTop: 10,
     paddingBottom: 16,
     paddingHorizontal: 16,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
+  headerIcon: {
+    marginTop: 5,
+  },
   headerTitle: {
     fontWeight: '700',
     color: '#111',
     textAlign: 'center',
-    marginTop:5,
+    marginTop: 5,
+  },
+  headerSpacer: {
+    width: HEADER_ICON_SIZE,
   },
   content: {
     flex: 1,
@@ -199,18 +286,10 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
   aayuName: {
     color: '#222',
     textAlign: 'center',
     marginBottom: 24,
-  },
-  aayuHighlight: {
-    color: '#1976D2',
-    fontWeight: 'bold',
   },
   featuresContainer: {
     marginBottom: 24,
@@ -231,9 +310,10 @@ const styles = StyleSheet.create({
   },
   featureText: {
     color: '#333',
+    flex: 1,
   },
   contactButton: {
-    backgroundColor: '#1976D2',
+    backgroundColor: PRIMARY_COLOR,
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 8,
@@ -248,7 +328,7 @@ const styles = StyleSheet.create({
     color: '#888',
     fontStyle: 'italic',
     textAlign: 'right',
-    marginRight:10,
+    marginRight: 10,
     includeFontPadding: true,
     textAlignVertical: 'center',
   },
